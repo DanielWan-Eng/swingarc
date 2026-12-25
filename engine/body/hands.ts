@@ -1,0 +1,18 @@
+// Where the hands are at any moment: the middle of both hands on the grip, from up to eight points. Also the pivot the club tracker needs.
+import type { CleanPose } from './clean';
+import { MAX_FILL_S } from './clean';
+import type { Joint } from './landmarks';
+import { shake, smoothAt, type Fit, type Sample } from './smooth';
+export interface HandPoint { t: number; x: number; y: number; vx: number; vy: number; sd: number; source: 'detected' | 'filled' } // pixels, pixels/s; sd = full error of each axis, one sd
+export interface Hands { points: (HandPoint | null)[]; at: (t: number) => (Omit<HandPoint, 't'> & Pick<Fit, 'ax' | 'ay' | 'vsd'>) | null; samples: Sample[] }
+const J: Joint[] = ['leadWrist', 'trailWrist', 'leadIndex', 'trailIndex', 'leadPinky', 'trailPinky', 'leadThumb', 'trailThumb'], MODEL_SD_M = 0.013; // what eight points of one model still share
+export function handsTrack(k: CleanPose): Hands {
+  // Points are joined by picture, not by moment: with a rolling shutter each hand point was read at its own moment, and the middle of the hands belongs to the middle of those moments.
+  const id = (t: number) => Math.round(t * 1e5), maps = J.map(j => new Map(k.seen[j].map(p => [id(p.f ?? p.t), p]))), keys = [...new Set(maps.flatMap(m => [...m.keys()]))].sort((a, b) => a - b), full = keys.filter(q => maps.every(m => m.has(q)));
+  const part = J.map((_, i) => { const S = full.map(q => { const p = maps[i].get(q)!, x = maps.reduce((s, m) => s + m.get(q)!.x, 0) / J.length, y = maps.reduce((s, m) => s + m.get(q)!.y, 0) / J.length, w = maps.reduce((s, m) => s + m.get(q)!.t, 0) / J.length; return { t: q / 1e5, x: p.x - x, y: p.y - y, late: p.t - w }; }); let n = 0; return (t: number) => { while (n < S.length - 1 && S[n + 1].t <= t) n++; const a = S[n], b = S[n + 1] ?? a; if (!a) return null; const u = b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0; return { x: a.x + u * (b.x - a.x), y: a.y + u * (b.y - a.y), late: a.late + u * (b.late - a.late), away: Math.min(Math.abs(t - a.t), Math.abs(b.t - t)) }; }; }); // each point's place inside the hands
+  const raw: { t: number; x: number; y: number; extra: number }[] = [], when = new Map<number, number>();
+  for (const q of keys) { const t = q / 1e5, got = maps.map((m, i) => { const p = m.get(q), o = part[i](t); return p ? { t: p.t - (o?.late ?? 0), x: p.x - (o?.x ?? 0), y: p.y - (o?.y ?? 0), away: o?.away ?? 1 } : null; }).filter(p => p !== null); if (got.length < 2) continue; const away = got.length === J.length ? 0 : Math.max(...got.map(p => p.away)); const at = got.reduce((s, p) => s + p.t, 0) / got.length; when.set(q, at); raw.push({ t: at, x: got.reduce((s, p) => s + p.x, 0) / got.length, y: got.reduce((s, p) => s + p.y, 0) / got.length, extra: Math.min(0.04, 0.3 * away) * k.pxPerM }); }
+  const s = shake(raw), samples = raw.map((p, i) => ({ t: p.t, x: p.x, y: p.y, s: Math.hypot(Math.max(s[i], 0.0005 * k.pxPerM), p.extra) })), model = MODEL_SD_M * k.pxPerM * (k.visibility.leadWrist < 0.7 || k.visibility.trailWrist < 0.7 ? 1.4 : 1);
+  const at: Hands['at'] = t => { const f = smoothAt(samples, t); if (!f || f.gap > MAX_FILL_S) return null; return { x: f.x, y: f.y, vx: f.vx, vy: f.vy, ax: f.ax, ay: f.ay, vsd: f.vsd, sd: Math.hypot(f.sd, model, f.gap * f.gap / 16 * Math.hypot(f.ax, f.ay)), source: f.hit ? 'detected' : 'filled' }; };
+  return { samples, at, points: k.times.map((t, i) => { const w = when.get(id(t)) ?? k.joints.leadWrist[i]?.t ?? k.joints.trailWrist[i]?.t ?? t, h = at(w); return h && { t: w, x: h.x, y: h.y, vx: h.vx, vy: h.vy, sd: h.sd, source: h.source }; }) };
+}

@@ -1,0 +1,41 @@
+{
+  "name": "swingarc",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "still": "vite --config vite.still.config.ts",
+    "phone": "vite --mode phone --host",
+    "build": "node scripts/assets.mjs && tsc --noEmit && vite build",
+    "test": "vitest run",
+    "check": "tsc --noEmit",
+    "predev": "node scripts/assets.mjs",
+    "test:quick": "vitest run tests/marks.test.ts tests/numbers.test.ts tests/possible.test.ts tests/whereHit.test.ts tests/fromRest.test.ts tests/overlay.test.ts tests/clipCheck.test.ts"
+  },
+  "dependencies": {
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.96.0",
+    "mediabunny": "^1.66.8",
+    "radix-ui": "^1.9.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.8.0",
+    "tailwind-merge": "^3.7.3"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "5.9",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

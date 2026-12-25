@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Golf phone check</title><link rel="stylesheet" href="./style.css"></head><body>
+<h1>Phone check</h1>
+<p>Pick one slow-motion clip from Photos, run the test, then pick the <b>same clip</b> from Files and run it again. The video stays on this device.</p>
+<div id="env"></div>
+<fieldset><legend>1. Where are you picking from?</legend><label><input type="radio" name="src" value="Photos" checked> Photos</label><label><input type="radio" name="src" value="Files"> Files</label></fieldset>
+<fieldset><legend>2. Choose the clip</legend><input type="file" id="file"><p>In Photos, tap <b>Options</b> first and choose <b>Current</b>.</p></fieldset>
+<fieldset id="filmed" hidden></fieldset>
+<button id="run" disabled>Run the test</button>
+<progress id="bar" max="1" value="0" hidden></progress><div id="step"></div>
+<div id="out"></div>
+<h2>Saved results</h2><div id="saved"></div><button class="alt" id="copy">Copy all results</button><button class="alt" id="clear">Clear</button>
+<p><a href="./lab.html">Shot lab</a> (computer)</p>
+<script type="module" src="./phase0b.ts"></script></body></html>

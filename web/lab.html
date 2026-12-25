@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Golf shot lab</title><link rel="stylesheet" href="./style.css"><style>body{max-width:1200px}#view{width:100%;background:#000;border-radius:8px;touch-action:none}</style></head><body>
+<h1>Shot lab</h1><p>Face-on clip in, slow-motion video with graphics out. Step through the swing and tap the clubhead in 8 to 12 frames, most of them in the downswing.</p>
+<fieldset><legend>Clip</legend><input type="file" id="file"> <button class="alt" id="demo">Make a test clip</button> <label>Club <select id="club"></select></label></fieldset>
+<fieldset id="filmed" hidden></fieldset>
+<canvas id="view" width="1280" height="720"></canvas><input type="range" id="seek" min="0" max="0" value="0" style="width:100%">
+<button class="alt" id="prev">◀ frame</button><button class="alt" id="next">frame ▶</button><button class="alt" id="undo">Remove last tap</button><span id="info"></span><br>
+<button id="go" disabled>Analyse</button><button id="save" disabled>Make MP4</button><button class="alt" id="json" disabled>analysis.json</button><button class="alt" id="csv" disabled>frames.csv</button>
+<progress id="bar" max="1" value="0" hidden></progress><div id="msg"></div><div id="res"></div><video id="mp4" controls playsinline hidden></video>
+<script type="module" src="./lab.ts"></script></body></html>

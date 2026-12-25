@@ -1,0 +1,19 @@
+// A sensible random golfer, shot, camera, light and phone. Same seed, same shot. Anything in `fixed` wins.
+import { rng } from './noise';
+import type { ShotOptions } from './shot';
+import { CLUB, type ClubKind } from './swing';
+export function randomShot(seed: number, fixed: ShotOptions = {}): ShotOptions {
+  const r = rng(seed * 104729 + 1), hand = fixed.hand ?? (r.u() < 0.8 ? 'right' : 'left'), club = fixed.club ?? r.pick<ClubKind>(['driver', 'driver', 'wood', 'iron', 'iron', 'wedge']), K = CLUB[club], few = (sd: number, cap = 2.2) => sd * Math.max(-cap, Math.min(cap, r.n()));
+  const [lo, hi] = ({ driver: [75, 130], wood: [72, 118], iron: [62, 100], wedge: [60, 88] } as const)[club], clubMph = fixed.clubMph ?? r.range(lo, hi), pathDeg = fixed.pathDeg ?? few(3.5), faceDeg = fixed.faceDeg ?? pathDeg * 0.5 + few(1.8), attackDeg = fixed.attackDeg ?? K.attack + few(2);
+  const ballMph = clubMph * (K.smash - Math.abs(few(0.05))), startDeg = 0.8 * faceDeg + 0.2 * pathDeg, launchDeg = Math.max(3, K.launch + few(club === 'driver' ? 2.5 : 3)), view = fixed.camera?.view ?? (r.u() < 0.6 ? 'face_on' : 'down_the_line'), portrait = fixed.camera?.portrait ?? r.u() < 0.5, fps = fixed.fps ?? r.pick([120, 240, 240]);
+  const tripod = r.u() < 0.6, light = fixed.look?.light ?? r.pick(['sun', 'sun', 'cloud', 'cloud', 'low'] as const), scene = fixed.look?.scene ?? r.pick(['grass', 'range', 'range', 'net'] as const), read = r.range(0.002, Math.min(0.0075, 0.9 / fps));
+  const made: ShotOptions = {
+    seed, preset: 'light', hand, club, clubMph, pathDeg, faceDeg, attackDeg, planeDeg: K.plane + few(3), ballMph, launchDeg, startDeg, spinRpm: K.spin * (1 + few(0.15)), axisDeg: (faceDeg - pathDeg) * r.range(2, 4), teeM: club === 'driver' ? r.range(0.025, 0.055) : club === 'wood' ? r.pick([0, 0.01]) : 0, fps,
+    shutterS: 1 / Math.exp(light === 'sun' ? r.range(Math.log(1000), Math.log(4000)) : light === 'cloud' ? r.range(Math.log(500), Math.log(2000)) : r.range(Math.log(Math.max(240, fps)), Math.log(700))), readout: { seconds: read, axis: portrait ? 'x' : 'y', dir: r.pick([1, -1] as const) }, jitterMs: r.pick([0, 0.01, 0.05]), stampTickS: r.pick([1 / 90000, 1 / 600, 1e-6]), startAtS: r.range(0, 2),
+    swing: { leanDeg: club === 'driver' ? r.range(-2, 6) : r.range(2, 11), lagM: r.range(0.02, 0.06), droopM: r.range(0.015, 0.035), swayM: r.range(0, 0.09), armM: r.range(0.56, 0.68), topArmDeg: r.range(100, 130), cockDeg: r.range(80, 110), tempo: r.range(2.4, 3.6), closeDegS: r.range(1200, 3000), strike: [few(0.008), few(0.005)], keepSpeed: r.range(0.66, 0.76) },
+    camera: { view, portrait, offDeg: r.range(-20, 20), distanceM: r.range(2.5, 7), heightM: r.range(0.3, 1.6), rollDeg: few(1.2), hfovDeg: r.range(62, 74), k1: r.range(-0.03, 0.03), k2: r.range(-0.015, 0.015), shakeDeg: tripod ? 0 : r.range(0.05, 0.3) },
+    look: { scene, light, strayBalls: scene === 'net' ? 0 : r.pick([0, 0, 2, 6]), people: scene === 'net' ? 0 : r.pick([0, 0, 1, 2]), sharpen: r.range(0.2, 1), compress: r.range(3, 12), blurPx: r.range(0.45, 0.95), frozen: r.range(0.2, 0.8), noise: light === 'low' ? r.range(1.2, 9) : r.range(1, 3.5), exposure: r.range(0.75, 1.1), marks: r.pick(['none', 'line', 'cross'] as const), ...(scene === 'net' || light === 'low' ? { flicker: r.pick([0, r.range(0.05, 0.25), r.range(0.25, 0.6)]) * (scene === 'net' && light !== 'sun' ? 1 : 0), mainsHz: r.pick([100, 120] as const) } : {}) }, // lamps light only the indoor net: dim grass is dusk, a sunlit net is outside
+  };
+  const g = rng(seed * 7877 + 3); if (g.u() < 0.1) made.drop = [Math.round(g.range(-0.045, 0.045) * fps)]; // now and then a phone loses a frame; its own dice, so all else stays the same
+  return { ...made, ...fixed, swing: { ...made.swing, ...fixed.swing }, camera: { ...made.camera, ...fixed.camera }, look: { ...made.look, ...fixed.look } };
+}

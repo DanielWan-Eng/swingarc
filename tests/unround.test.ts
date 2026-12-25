@@ -1,0 +1,11 @@
+import { expect, test } from 'vitest';
+import { unroundTimes } from '../engine/decode/unround';
+import { rng } from './synth';
+const stamp = (t: number[], tick: number) => t.map(x => Math.round(x / tick) * tick), worst = (a: number[], b: number[]) => Math.max(...a.map((x, i) => Math.abs((x - a[0]) - (b[i] - b[0]))));
+const even = (fps: number, n: number, t0 = 0.0123) => Array.from({ length: n }, (_, i) => t0 + i / fps);
+test('240 a second written in 600ths: the even spacing comes back to a few microseconds', () => { const t = even(240, 400), r = unroundTimes(stamp(t, 1 / 600)); expect(r.tickS).toBeCloseTo(1 / 600, 8); expect(r.changed).toBe(true); expect(worst(t, r.timesS)).toBeLessThan(5e-5); expect(worst(t, stamp(t, 1 / 600))).toBeGreaterThan(5e-4); });
+test('an odd rate, 239.76, is found and not forced to 240', () => { const t = even(239.76, 600), r = unroundTimes(stamp(t, 1 / 600)); expect(worst(t, r.timesS)).toBeLessThan(6e-5); });
+test('dropped frames stay dropped', () => { const t = even(240, 400).filter((_, i) => i !== 100 && i !== 101 && i !== 250), r = unroundTimes(stamp(t, 1 / 600)); expect(r.changed).toBe(true); expect(worst(t, r.timesS)).toBeLessThan(6e-5); });
+test('a rate that really changes part-way is followed or left alone, never made worse', () => { const a = even(240, 200), t = [...a, ...Array.from({ length: 100 }, (_, i) => a[199] + (i + 1) / 30)], s = stamp(t, 1 / 600), r = unroundTimes(s); expect(worst(t, r.timesS)).toBeLessThanOrEqual(worst(t, s) + 1e-9); });
+test('frames that truly come unevenly are left alone', () => { const g = rng(3), t = even(240, 300).map(x => x + 0.0012 * g.n()).sort((a, b) => a - b), s = stamp(t, 1 / 600); expect(unroundTimes(s)).toMatchObject({ changed: false, timesS: s }); });
+test('fine stamps are left alone', () => { const s = stamp(even(240, 300), 1 / 90000); expect(unroundTimes(s)).toMatchObject({ changed: false, timesS: s }); });

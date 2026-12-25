@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@custom-variant dark (&:is(.dark *));
+@custom-variant short (@media (max-height: 480px) and (orientation: landscape)); /* a phone held sideways */
+/* Bright and soft: near-white page, white cards, one red. Label colours are only ever used for where a number came from. */
+:root {
+  --radius: 1rem; --background: #f7f7f8; --foreground: #141414; --card: #ffffff; --card-foreground: #141414; --popover: #ffffff; --popover-foreground: #141414;
+  --primary: #d4212a; --primary-foreground: #ffffff; --secondary: #ececee; --secondary-foreground: #141414; --muted: #efeff1; --muted-foreground: #5c5c63; --accent: #f1f1f3; --accent-foreground: #141414;
+  --destructive: #b3141c; --border: #e4e4e7; --input: #dcdce0; --ring: #d4212a;
+  --brand: #e8292e; --brand-soft: #fdeced; --ink: #141414;
+  --measured: #0a6b42; --measured-soft: #e3f5ec; --calculated: #1b57b0; --calculated-soft: #e7effb; --estimated: #7d5200; --estimated-soft: #fdf1d8;
+  --chart-1: #e8292e; --chart-2: #1b57b0; --chart-3: #0a6b42; --chart-4: #7d5200; --chart-5: #5c5c63;
+}
+@theme inline {
+  --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --radius-sm: calc(var(--radius) - 6px); --radius-md: calc(var(--radius) - 4px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 2px);
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card); --color-card-foreground: var(--card-foreground); --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground); --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground); --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-brand: var(--brand); --color-brand-soft: var(--brand-soft); --color-ink: var(--ink); --color-measured: var(--measured); --color-measured-soft: var(--measured-soft); --color-calculated: var(--calculated); --color-calculated-soft: var(--calculated-soft); --color-estimated: var(--estimated); --color-estimated-soft: var(--estimated-soft);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-3: var(--chart-3); --color-chart-4: var(--chart-4); --color-chart-5: var(--chart-5);
+  --shadow-soft: 0 1px 2px rgb(20 20 20 / .04), 0 10px 30px -12px rgb(20 20 20 / .10); --shadow-lift: 0 2px 6px rgb(20 20 20 / .08), 0 22px 44px -18px rgb(212 33 42 / .45);
+  --animate-accordion-down: accordion-down .2s ease-out; --animate-accordion-up: accordion-up .2s ease-out;
+  @keyframes accordion-down { from { height: 0 } to { height: var(--radix-accordion-content-height) } }
+  @keyframes accordion-up { from { height: var(--radix-accordion-content-height) } to { height: 0 } }
+}
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { -webkit-text-size-adjust: 100%; } body { @apply bg-background font-sans text-foreground antialiased; min-height: 100svh; -webkit-tap-highlight-color: transparent; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; } input, select, textarea { font-size: 16px; }
+  .num { font-variant-numeric: tabular-nums; }
+}
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }

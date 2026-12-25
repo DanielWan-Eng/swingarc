@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.vitest/
+# private: the owner's own video and pieces cut from it
+clips/
+tests/data/indoor-streaks.bin.gz
+# pieces of other people's videos and code without a licence: kept on this computer only
+tests/data/teeball-100.bin
+engine/ball/golfmisa/
+docs/permissions/
+# scratch
+tests/zz_*
+web/check.ts
+# made by scripts/assets.mjs
+web/public/mediapipe/
