@@ -116,7 +116,9 @@ export function measureBody(i: MeasureInput): Measured {
   // Tempo.
   const T0 = E.takeaway, T1 = E.top, T2 = E.impact, z = worlds.map(() => [n(), n(), n()]), time = (key: string, unit: string, miss: string | null, f: (a: number, b: number, c: number) => number, span: number) => miss ? none(key, unit, 'measured', miss) : give(key, unit, 'measured', f(T0?.timeS ?? 0, T1!.timeS, T2!.timeS), z.map(q => f((T0?.timeS ?? 0) + (T0?.sdS ?? 0) * q[0], T1!.timeS + T1!.sdS * q[1], T2!.timeS + T2!.sdS * q[2])), span);
   const noTop = !T1 ? WHY.top : !T2 ? WHY.impact : null, noBack = noTop ?? (T0 ? null : WHY.address); time('backswingTime', 's', noBack, (a, b) => b - a, 0.3); time('downswingTime', 's', noTop, (_, b, c) => c - b, 0.08); time('tempoRatio', 'ratio', noBack, (a, b, c) => (b - a) / (c - b), 1.5);
+  for (const [q, unit] of [['backswingTime', 's'], ['downswingTime', 's'], ['tempoRatio', 'ratio']]) { const m = metrics[q]; if (m.value !== null && m.high! - m.low! > m.value) none(q, unit, 'measured', 'the swing was not seen sharply enough to time it. Film at 240 pictures a second in bright light'); } // a range as wide as the number itself says nothing
   if (i.clock) for (const q of ['backswingTime', 'downswingTime', 'handSpeedPeak', 'handSpeedImpact']) metrics[q] = { ...metrics[q], label: 'calculated', assumptions: [...metrics[q].assumptions ?? [], i.clock] }; // a rate the file does not hold: the ratio is still measured, times and speeds are not
-  if (i.clockUnknown) for (const [q, unit] of [['backswingTime', 's'], ['downswingTime', 's'], ['handSpeedPeak', 'm/s'], ['handSpeedImpact', 'm/s']]) none(q, unit, 'measured', i.clockUnknown);
+  const slowed = i.clockUnknown ?? (T1 && T2 && T2.timeS - T1.timeS > 0.6 ? 'the downswing lasts longer than any full swing does, so this looks like slow motion. Enter the rate it was filmed at' : undefined);
+  if (slowed) for (const [q, unit] of [['backswingTime', 's'], ['downswingTime', 's'], ['handSpeedPeak', 'm/s'], ['handSpeedImpact', 'm/s']]) none(q, unit, 'measured', slowed);
   return { metrics, draws };
 }

@@ -1,6 +1,6 @@
 // Turns raw landmarks into clean joint paths: swapped sides put back, impossible jumps removed, short gaps filled and marked, long gaps left empty.
 import { readoutDelay, type Readout } from '../metrics/readout';
-import { INDEX, JOINTS, MAX_ACC, named, PARTS, partOf, type Hand, type Joint, type PoseFrame } from './landmarks';
+import { INDEX, JOINTS, MAX_ACC, named, PARTS, partOf, type Hand, type Joint, type PoseFrame, type PosePoint } from './landmarks';
 import { shake, smoothAt, type Fit, type Sample } from './smooth';
 export interface CleanPoint { t: number; x: number; y: number; vx: number; vy: number; sd: number; source: 'detected' | 'filled' } // pixels; sd = shake left after smoothing, not the model's own fixed error
 export interface CleanPose { times: number[]; hand: Hand; pxPerM: number; joints: Record<Joint, (CleanPoint | null)[]>; seen: Record<Joint, Sample[]>; visibility: Record<Joint, number>; at: (j: Joint, t: number) => (Fit & { source: CleanPoint['source'] }) | null; swapped: Partial<Record<Joint, boolean[]>>; repaired: number; missing: number }
@@ -8,7 +8,9 @@ export const MAX_FILL_S = 0.05; // longest gap that is ever filled
 const LOW = 0.3, median = (a: number[]) => { const b = Float64Array.from(a).sort(); return b.length ? b[b.length >> 1] : NaN; };
 type P = { t: number; x: number; y: number };
 /** A picture without all 33 points counts as a picture with no person in it. */
-export const usable = (frames: PoseFrame[]) => frames.map(f => f.image && f.image.length < 33 ? { ...f, image: null } : f);
+/** On their feet: shoulders above hips, hips above ankles. Close up on a foot or a hand, the tracker can make up a whole body that stands on its head. */
+const standing = (p: PosePoint[]) => { const y = (a: number, b: number) => (p[a].y + p[b].y) / 2, x = (a: number, b: number) => (p[a].x + p[b].x) / 2, s = y(11, 12), h = y(23, 24), body = Math.hypot(x(11, 12) - x(23, 24), s - h); return h - s > 0.15 * body && y(27, 28) - h > 0.4 * body; };
+export const usable = (frames: PoseFrame[]) => frames.map(f => f.image && (f.image.length < 33 || !standing(f.image)) ? { ...f, image: null } : f);
 /** Rough picture scale from the golfer: hips to shoulders is about half a metre. Used for limits and error sizes, never for a shown length. */
 export function bodyScale(frames: PoseFrame[]) {
   const d = frames.filter(f => f.image).map(f => { const p = f.image!, m = (a: number, b: number) => ({ x: (p[a].x + p[b].x) / 2, y: (p[a].y + p[b].y) / 2 }), s = m(11, 12), h = m(23, 24); return Math.hypot(s.x - h.x, s.y - h.y); }).filter(isFinite); return (median(d) || 200) / 0.46; // 0.46: seen shortened by the forward bend

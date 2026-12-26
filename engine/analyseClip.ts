@@ -1,4 +1,5 @@
 // Whole chain for one face-on clip: real frame times, ball size, ball path, clubhead path, speeds, flight.
+import { looksSlowed } from './decode/slowed';
 import { focalFrom, lensView, type Lens } from './calibrate/camera';
 import { betweenTaps, ClubFollower, type Tap } from './club/follow';
 import { trackClub, type ClubTrack } from './club/auto';
@@ -11,7 +12,7 @@ import { launchFromRest, settle, type Cut } from './launch/fromRest';
 import { measureLaunch, type LaunchResult } from './launch/measureLaunch';
 import { hitFromMarks, likelyHits } from './launch/whereHit';
 import type { LaunchFit } from './metrics/ballLaunch';
-import { analyseBody, bodyCsv, type BodyResult, type PoseFrame } from './body';
+import { analyseBody, bodyCsv, handsPeak, type BodyResult, type PoseFrame } from './body';
 import { measureShot3D, type Seen } from './calibrate/speed3d';
 import { readoutFor } from './metrics/readout';
 import type { Weather } from './spin/air';
@@ -105,9 +106,12 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
     clubSpeed = measureShot3D({ camera: { width: W, height: H, ball: { u: rest.x, v: rest.y, diameterPx: rest.d, sdPx: calibration.ballDiameterSdPx }, ...(o.lens && { lens: o.lens }) }, ball: fit ? ball.slice(1).map(p => ({ t: p.t, u: p.x, v: p.y })) : [], club: good, clubName: o.club, spinRpm: o.spinRpm ?? CLUBS[o.club].spinRpm, toTarget: fit ? fit.direction : (o.handedness ?? 'right') === 'right' ? 1 : -1, readout, impactS: hitS }).club;
     if (clubSpeed) notes.push(`club fit: ${clubSpeed.used} frames, ${clubSpeed.noisePx.toFixed(1)} px scatter, ${hand ? 'followed from your marks' : 'found by itself'}`); else reasons.clubSpeed = 'the clubhead was seen in too few frames before the hit';
   } else if (sure && !behind && !lostClock) reasons.clubSpeed = 'the ball sets the scale, and it was not found for certain';
-  const busiest = hitS === null ? likelyHits(change, timing.captureFps)[0] : undefined; // no ball and no club: look closely wherever the picture changes most, with room to be wrong
-  const pose = typeof o.pose === 'function' ? await o.pose(hitS === null ? busiest === undefined ? null : { impactS: times[busiest], uncertainS: 0.5 } : { impactS: hitS, uncertainS: fit?.impactSdS ?? 0.03 }) : o.pose;
+  // Without a ball or a club that proves the hit, a long clip is first looked through quickly for the swing itself: a golfer walking in changes more of the picture than the swing does.
+  const known = hitS !== null && (fit || hit !== null || !track.reason) ? { impactS: hitS, uncertainS: fit?.impactSdS ?? 0.03 } : null, look = typeof o.pose === 'function' ? o.pose : null;
+  let around = known; if (look && !known) { const swing = times[times.length - 1] - times[0] > 2 ? handsPeak(await look(null)) : null, busiest = likelyHits(change, timing.captureFps)[0], at = swing ?? hitS ?? (busiest === undefined ? null : times[busiest]); around = at === null ? null : { impactS: at, uncertainS: 0.5 }; }
+  const pose = look ? await look(around) : o.pose as PoseFrame[] | undefined;
   const body = pose?.length ? analyseBody(pose, { view, handedness: o.handedness ?? 'right', width: W, height: H, times, impact: fit ? { timeS: fit.impactTimeS, sdS: fit.impactSdS } : undefined, club: path.map(p => ({ t: p.t, x: p.x, y: p.y })), readout: typeof readout === 'object' ? { ...readout, width: W, height: H } : undefined, scale: calibration ? { metresPerPixel: calibration.metresPerPixel, cameraDistanceM: calibration.cameraDistanceM } : undefined, golferHeightM: o.golferHeightM, ...(lostClock && { clockUnknown: lostClock }), clock: timing.rateFrom === 'file' ? undefined : `filmed at ${+timing.captureFps.toFixed(1)} fps, ${timing.rateFrom === 'stated' ? 'as you said' : 'worked out from the full-speed part of the video'}` }) : null;
+  if (body && !lostClock && timing.rateFrom === 'file' && looksSlowed(timing) && /slow motion/.test(body.metrics.downswingTime?.reason ?? '')) warnings.push('maybe_slowed');
   if (body) { warnings.push(...body.warnings); notes.push(...body.notes); }
   if (fit?.warning || clubSpeed?.warning) warnings.push('readout_unknown');
   if (timing.variable) warnings.push('variable_frame_rate'); if (timing.dropped.length) warnings.push('dropped_frames');

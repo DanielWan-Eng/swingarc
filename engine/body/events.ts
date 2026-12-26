@@ -18,7 +18,7 @@ export function findEvents(k: CleanPose, h: Hands, o: { view: View; impact?: { t
   if (g.length < 12) return none('the hands were not seen well enough');
   const span = (a: number, b: number) => g.filter(p => p.t >= a && p.t <= b), hitS = o.impact?.timeS, near = hitS === undefined ? g : span(hitS - 0.15, hitS + 0.03); if (!near.length) return none('the hands were not seen around impact');
   // From behind, hands at the bottom of the swing move along the camera's line of sight and look almost still, so there the fastest drop marks the downswing.
-  const front = o.view === 'face_on', drive = (p: G) => front ? p.v : p.vy, peak = near.reduce((a, b) => drive(b) > drive(a) ? b : a); out.peakMps = near.reduce((m, p) => Math.max(m, p.v), 0); const least = o.view === 'face_on' ? 2.5 : o.impact ? 1.2 : 1.5; if (out.peakMps < least) return none('no full swing found in this clip');
+  const front = o.view === 'face_on', drive = (p: G) => front ? p.v : p.vy, peak = near.reduce((a, b) => drive(b) > drive(a) ? b : a); out.peakMps = near.reduce((m, p) => Math.max(m, p.v), 0); const least = o.view === 'face_on' ? 2.5 : o.impact ? 1.2 : 1.5; if (out.peakMps < least) return none('no full swing found: the hands move too slowly. If this is slow motion, enter the rate it was filmed at');
   out.several = hitS === undefined && g.some(p => Math.abs(p.t - peak.t) > 1.2 && drive(p) > 0.8 * drive(peak));
   // Top: back from the fastest moment to where the hands stop, then the instant they turn round.
   let low: G | null = null; for (let i = g.indexOf(peak); i >= 0; i--) { const p = g[i]; if (p.t < peak.t - 0.75) break; if (!low || p.v < low.v) low = p; if (low.v < 0.25 * peak.v && p.v > Math.max(2 * low.v, low.v + 0.06 * peak.v) && low.t - p.t > 0.02) break; }
@@ -59,7 +59,12 @@ export function findEvents(k: CleanPose, h: Hands, o: { view: View; impact?: { t
       else { const c = W.reduce((a, b) => b.y > a.y ? b : a); const drop = Math.max(0.5, peak.vy); t = c.t + 0.065 / drop; sd = Math.max(0.014, 0.035 / drop); } // the hands pass their lowest point a little before impact: about the same distance before in slow and fast swings, so a longer time in slow ones
       put('impact', t, sd, 'hands'); }
   }
+  // Without a ball, the hit is only believed when the hands are seen a little past it and past their fastest moment: in a clip cut off on the way down, some late picture always looks like the hit.
+  if (!o.impact && end < Math.max(events.impact!.timeS + 0.04, peak.t + 0.1)) { delete events.impact; return none('the clip ends before the hit, or the hands were lost there'); }
   const hit = events.impact!.timeS;
+  const high = top === null ? null : h.at(top), down = h.at(hit), fell = high && down ? (down.y - high.y) / S : null; // metres; a backswing on its own goes up, not down
+  if (top !== null && (hit - top < 0.12 || (fell !== null && fell < 0.05))) { // no golfer gets down that fast, or without lowering the hands, so one of the two is wrong
+    for (const n of ['address', 'takeaway', 'top'] as const) delete events[n]; out.still = null; if (!o.impact) delete events.impact; return none(hit - top < 0.12 ? 'the top and the hit came out too close together to be one swing' : 'the clip shows no downswing'); }
   // Lead arm level: wrist as high as the shoulder. This holds from any side, because only heights are used.
   const [far, deep] = o.view === 'face_on' ? [UNSURE, 0.02] : [1.8 * UNSURE, 0.04]; // from behind, the lead side is hidden and the arm points at the camera, which shifts its height in the picture
   const level = (a: number, b: number, up: boolean, last = false, vague = events.top?.sdS ?? 0.03): { t: number; sd: number } | null => {

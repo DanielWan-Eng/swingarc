@@ -26,8 +26,9 @@ export async function scanClip(clip: Clip, onProgress?: (p: number) => void): Pr
 /** captureFps: the rate the swing was really filmed at, when a person knows it. Pass an earlier `scan` of the same file to skip reading it again. */
 export async function openClip(file: Blob, o: { captureFps?: number; rateFrom?: Exclude<RateFrom, 'file'>; scan?: Scan | null; onProgress?: (p: number) => void } = {}): Promise<Clip> {
   const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
-  const track = await input.getPrimaryVideoTrack();
-  if (!track) { input.dispose(); throw new Error('No video found in this file'); }
+  if (!file.size) throw new Error('This file is empty. If it is kept in iCloud, open it in Photos once so it downloads, then choose it again.');
+  const track = await input.getPrimaryVideoTrack().catch(() => null);
+  if (!track) { input.dispose(); throw new Error('No video that can be read was found in this file. Choose an MP4, MOV or WebM.'); }
   const timestampsS: number[] = []; let keyFrames = 0;
   for await (const p of new EncodedPacketSink(track).packets(undefined, undefined, { metadataOnly: true })) {
     if (p.timestamp < 0) continue; // cut from the clip by an edit, never shown

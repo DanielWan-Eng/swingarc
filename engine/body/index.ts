@@ -9,7 +9,7 @@ import { facing, JOINTS, type Hand, type PoseFrame, type View } from './landmark
 import { measureBody } from './measures';
 import { findSway, takeOut } from './sway';
 export { fromMediaPipe, type PoseFrame } from './landmarks';
-export { planPose } from './plan';
+export { handsPeak, planPose } from './plan';
 export type { BodyEvent, BodyFault, FaultCheck, Hands, Hand, View };
 export interface BodyOptions {
   view: View; handedness: Hand; width: number; height: number; times?: number[]; // times = every picture of the clip, so the output lines up with the other tracks
@@ -36,8 +36,8 @@ export function analyseBody(given: PoseFrame[], options: BodyOptions): BodyResul
   const { metrics, draws } = measureBody({ pose: still.pose, hands: still.hands, found, frames: still.frames, view: o.view, width: o.width, scale, clock: o.clock, clockUnknown: o.clockUnknown, swayM: held?.leftM }), { faults, checks } = findFaults({ metrics, draws }, found);
   // Sanity checks on what the user told us.
   if (found.still) { const at = (j: 'leadShoulder' | 'trailShoulder' | 'leadHip' | 'trailHip' | 'leadAnkle' | 'trailAnkle') => { const s = pose.seen[j].filter(p => p.t >= found.still!.from && p.t <= found.still!.to); return s.length ? s.reduce((a, p) => a + p.x, 0) / s.length : NaN; }, w = Math.abs(at('leadShoulder') - at('trailShoulder')) / pose.pxPerM, st = Math.abs(at('leadAnkle') - at('trailAnkle')) / pose.pxPerM; if (o.view === 'face_on' ? w < 0.19 && st < 0.25 : w > 0.19 && st > 0.25) warnings.push('wrong_view'); }
-  if (found.peakMps && !warnings.includes('wrong_view')) { // a right-hander's hands cross the picture left to right through impact, face on; behind the golfer, the toes point at the ball
-    const hit = found.events.impact!.timeS, v = o.view === 'face_on' ? hands.at(hit - 0.02)?.vx : pose.seen.trailToe.length && pose.seen.trailHeel.length ? pose.seen.trailToe.reduce((a, p) => a + p.x, 0) / pose.seen.trailToe.length - pose.seen.trailHeel.reduce((a, p) => a + p.x, 0) / pose.seen.trailHeel.length : undefined; if (v !== undefined && v * sgn < 0) warnings.push('wrong_handedness'); }
+  if (found.events.impact && found.peakMps && !warnings.includes('wrong_view')) { // a right-hander's hands cross the picture left to right through impact, face on; behind the golfer, the toes point at the ball
+    const hit = found.events.impact.timeS, v = o.view === 'face_on' ? hands.at(hit - 0.02)?.vx : pose.seen.trailToe.length && pose.seen.trailHeel.length ? pose.seen.trailToe.reduce((a, p) => a + p.x, 0) / pose.seen.trailToe.length - pose.seen.trailHeel.reduce((a, p) => a + p.x, 0) / pose.seen.trailHeel.length : undefined; if (v !== undefined && v * sgn < 0) warnings.push('wrong_handedness'); }
   if (found.several) warnings.push('several_swings'); if (pose.missing > 0.2 * frames.length) warnings.push('body_often_lost');
   if (pose.repaired) notes.push(`body: left and right put back in ${pose.repaired} joint positions`);
   return { events: Object.values(found.events).sort((a, b) => a.timeS - b.timeS), missing: found.missing, metrics, faults, checks, hands, pose, warnings, notes };
