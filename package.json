@@ -11,7 +11,8 @@
     "check": "tsc --noEmit",
     "predev": "node scripts/assets.mjs",
     "test:quick": "vitest run tests/marks.test.ts tests/numbers.test.ts tests/possible.test.ts tests/whereHit.test.ts tests/fromRest.test.ts tests/overlay.test.ts tests/clipCheck.test.ts",
-    "preview": "vite preview --port 5197 --strictPort"
+    "preview": "vite preview --port 5197 --strictPort",
+    "publish-site": "npm run build && node scripts/publish.mjs"
   },
   "dependencies": {
     "@fontsource-variable/figtree": "^5.3.1",
