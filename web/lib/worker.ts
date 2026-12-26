@@ -12,7 +12,7 @@ import type { Scene } from '../../render/overlay';
 import { buildScene } from '../../render/scene';
 export interface Rate { captureFps: number; rateFrom: Exclude<RateFrom, 'file'> }
 export interface Facts { width: number; height: number; codec: string | null; canDecode: boolean; times: number[]; fps: number; captureFps: number; rateFrom: RateFrom; refused?: string; maybeSlowed: boolean; complaints: Complaint[] }
-export interface Options { club: Club; handedness: 'right' | 'left'; taps: Tap[]; lens?: 'main' | 'ultrawide' | 'tele2x'; spinRpm?: number; golferHeightM?: number; weather?: Weather; windTail?: number; body: boolean; mediapipe: string }
+export interface Options { club: Club; handedness: 'right' | 'left'; view: 'face_on' | 'down_the_line'; taps: Tap[]; lens?: 'main' | 'ultrawide' | 'tele2x'; spinRpm?: number; golferHeightM?: number; weather?: Weather; windTail?: number; body: boolean; mediapipe: string }
 export interface Shot { analysis: ClipResult['analysis']; ball: ClipResult['ball']; club: ClipResult['club']; rest: ClipResult['rest']; notes: string[]; csv: string; json: string; bodyNote: string | null }
 let clip: Clip | null = null, file: Blob | null = null, scan: Scan | null = null, scene: Scene | null = null;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';

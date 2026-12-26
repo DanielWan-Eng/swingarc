@@ -1,1 +1,32 @@
-{ "version": "0.0.1", "configurations": [ { "name": "golf", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev"], "port": 5199 }, { "name": "golf-still", "runtimeExecutable": "npm", "runtimeArgs": ["run", "still"], "port": 5198 } ] }
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "golf",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 5199
+    },
+    {
+      "name": "golf-still",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "still"
+      ],
+      "port": 5198
+    },
+    {
+      "name": "golf-built",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "preview"
+      ],
+      "port": 5197
+    }
+  ]
+}
