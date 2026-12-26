@@ -47,7 +47,7 @@ export function buildAnalysis(given: AnalysisInput) {
     metrics.peakHeight = m(flight.apexYd * YD, 'm'); metrics.flightTime = m(flight.timeS, 's'); metrics.landingAngle = m(flight.landDeg, 'deg');
     if (Math.abs(L.startDeg) > 10) warnings.push('camera_not_square');
   } else { none('carry', 'm', 'calculated', bad ?? 'needs ball speed'); none('peakHeight', 'm', 'calculated', bad ?? 'needs ball speed'); none('flightTime', 's', 'calculated', bad ?? 'needs ball speed'); none('landingAngle', 'deg', 'calculated', bad ?? 'needs ball speed'); none('spin', 'rpm', 'estimated', bad ?? 'needs ball speed'); }
-  none('clubPathDeg', 'deg', 'experimental', 'needs down-the-line view');
+  none('clubPathDeg', 'deg', 'experimental', i.clip.view === 'down_the_line' ? 'this version does not measure it yet' : 'needs filming from behind, and this version does not measure it yet');
   Object.assign(metrics, i.body?.metrics);
   const events = i.body?.events.length ? i.body.events : L ? [{ name: 'impact', timeS: L.impactTimeS, sdS: L.impactSdS, confidence: 0.97, sources: ['ball'] }] : [];
   return { schema: '1.0', clip: i.clip, calibration: i.calibration && { ...i.calibration, scaleSource: 'ball_diameter' }, events, metrics, faults: i.body?.faults ?? [], faultChecks: i.body?.checks ?? [], missingEvents: i.body?.missing ?? {}, flight, warnings };

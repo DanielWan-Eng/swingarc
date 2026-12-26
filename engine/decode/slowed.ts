@@ -4,7 +4,7 @@ import { analyseTiming, type RateFrom, type Timing } from './timing';
 export interface Repeats {
   kind: 'none' | 'repeats' | 'unsure'; reason?: string; isNew: boolean[]; /** the same, but for every part of the file, not only the one kept */ fresh: boolean[]; /** new pictures per second of file time, null when unsure */ newFps: number | null;
   /** which new picture is on screen at each frame; a lost picture still uses up a number, so later ones do not move */ slot: number[];
-  repeats: number; /** frames at another speed, left out */ leftOut: number;
+  repeats: number; /** frames at another speed, left out */ leftOut: number; /** each picture was held for a changing number of frames */ uneven?: boolean;
 }
 const median = (a: number[]) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return !s.length ? NaN : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 // [new pictures, frames]: 1 of 2 is every picture shown twice, 2 of 5 is 24 a second in a 60 fps file.
@@ -42,7 +42,7 @@ export function findRepeats(diff: number[], timesS: number[]): Repeats {
     p.b = c; p.proof += says[c] ? weight[c] : 0; p.wrong += fee(path[c], c);
   }
   const moving = parts.filter(p => p.proof >= 8); if (!moving.length) return unsure('the picture hardly changes, so repeats cannot be told from a still scene');
-  const main = moving.reduce((x, y) => y.b - y.a > x.b - x.a ? y : x); if (main.wrong > 0.15 * main.proof) return unsure('the repeated pictures follow no regular pattern');
+  const main = moving.reduce((x, y) => y.b - y.a > x.b - x.a ? y : x); if (main.wrong > 0.15 * main.proof) return findHolds(diff, cell, frameS) ?? unsure('the repeated pictures follow no regular pattern');
   const [n, of] = PATTERNS[STATES[path[main.a]].k], count = new Int32Array(M); for (let c = main.a, k = -1; c <= main.b; c++) { if (STATES[path[c]].isNew) k++; count[c] = Math.max(0, k); }
   let last = -1, leftOut = 0; const isNew: boolean[] = [], shown: boolean[] = [], slot: number[] = [];
   for (let i = 0; i < N; i++) {
@@ -54,6 +54,16 @@ export function findRepeats(diff: number[], timesS: number[]): Repeats {
   return { kind: n < of ? 'repeats' : 'none', isNew, fresh: shown, newFps: n / of / frameS, slot, repeats, leftOut };
 }
 
+/** Slow motion made by holding every picture for a while, not always equally long (6, 6, 6, 8 frames). Null unless nearly every hold is about as long as the others. */
+function findHolds(diff: number[], cell: number[], frameS: number): Repeats | null {
+  const N = diff.length, R = 10, high = [...diff].sort((a, b) => a - b)[Math.floor(0.97 * N)], jump = diff.flatMap((d, i) => { if (!i || d < Math.max(0.3, 0.15 * high)) return []; let m = 0; for (let j = Math.max(1, i - R); j <= Math.min(N - 1, i + R); j++) m = Math.max(m, diff[j]); return d >= 0.4 * m ? [i] : []; });
+  const gaps = jump.slice(1).map((j, k) => cell[j] - cell[jump[k]]), usual = median(gaps); if (gaps.length < 12 || usual < 3) return null;
+  const like = (g: number) => g >= 0.6 * usual && g <= 1.45 * usual; let best = { a: 0, b: -1 }, a = 0; for (let k = 0; k <= gaps.length; k++) if (k === gaps.length || !like(gaps[k])) { if (k - 1 - a > best.b - best.a) best = { a, b: k - 1 }; a = k + 1; }
+  const run = jump.slice(best.a, best.b + 2); if (run.length < 12 || run.length < 0.7 * jump.length) return null;
+  const from = run[0], to = run[run.length - 1], hold = (cell[to] - cell[from]) / (run.length - 1), at = new Map(run.map((j, k) => [j, k])), n = diff.map((_, i) => i < from ? Math.floor((cell[i] - cell[from]) / hold) : i > to ? run.length - 1 + Math.floor((cell[i] - cell[to]) / hold) : -1); // where nothing moves, the same beat goes on
+  let k = -1; for (let i = from; i <= to; i++) n[i] = k = at.get(i) ?? k; const first = n[0], slot = n.map(x => x - first), isNew = slot.map((x, i) => !i || x > slot[i - 1]);
+  return { kind: 'repeats', isNew, fresh: isNew, newFps: 1 / (hold * frameS), slot, repeats: isNew.filter(x => !x).length, leftOut: 0, uneven: true };
+}
 /** True time of each kept picture = its number / the rate it was filmed at. Null when the repeats are unclear. */
 export function retime(fileS: number[], r: Repeats, captureFps: number): { timesS: number[]; fileTimesS: number[]; slowdown: number } | null {
   if (r.newFps === null || !(captureFps > 0)) return null;
@@ -106,15 +116,23 @@ export function readScan(timesS: number[], diff: number[], small: Float32Array[]
   const repeats = { ...r, isNew: wide(r.isNew, false), fresh: all.fresh, slot: wide(r.slot, -1), leftOut: r.leftOut + timesS.length - (b - a) };
   return { timesS, repeats, slowdown, fps: r.newFps && r.newFps * slowdown.slowdown, fpsSd: r.newFps && r.newFps * slowdown.sd };
 }
-export interface Slowed { newFps: number; slowdown: number; repeats: number; leftOut: number; notes: string[] }
+export interface Slowed { /** plainly slow motion, but nobody said how slow, so no time in it is real */ unknown?: boolean; newFps: number; slowdown: number; repeats: number; leftOut: number; notes: string[] }
 /** Puts the file on the true clock. When that is not safe the file's own times stay, ball speed is refused, and `timing.refused` says why. */
 export function applyRate(s: Scan, captureFps: number, rateFrom: Exclude<RateFrom, 'file'>): { timing: Timing; timesS: number[]; fileTimesS: number[]; slowed: Slowed | null } {
   const { repeats: r, timesS: fileS } = s, fps = Math.round(captureFps), refuse = (refused: string) => ({ timing: { ...analyseTiming(fileS), ballSpeedPossible: false, refused }, timesS: fileS, fileTimesS: fileS, slowed: null });
   const q = retime(fileS, r, captureFps); if (!q || r.newFps === null || q.timesS.length < 2) return refuse(`could not tell which pictures are repeats (${r.reason ?? 'no usable rate'}), so ${fps} fps was not used`);
+  if (r.uneven && captureFps >= 115) return refuse(`the pictures are held for uneven times, so ${fps} fps cannot be trusted for speeds`);
   if (q.slowdown < 0.98) return refuse(`the file shows ${Math.round(r.newFps)} new pictures a second, more than the ${fps} given`);
   const notes = [`plays ${q.slowdown.toFixed(2)} times slower than real life if filmed at ${fps} fps`]; if (r.repeats) notes.push(`${r.repeats} repeated pictures removed`); if (r.leftOut) notes.push(`${r.leftOut} frames at another speed left out`);
   if (s.fps && Math.abs(captureFps / s.fps - 1) > 0.03) notes.push(`the full-speed part of this video looks like ${Math.round(s.fps)} fps, not ${fps}`);
   return { timing: { ...analyseTiming(q.timesS, { captureFps, rateFrom }), timeScale: 1 / q.slowdown }, timesS: q.timesS, fileTimesS: q.fileTimesS, slowed: { newFps: r.newFps, slowdown: q.slowdown, repeats: r.repeats, leftOut: r.leftOut, notes } };
+}
+const SLOWEST = 20; // no camera films slower than this, so fewer different pictures a second means slow motion
+/** No rate was given, but the file shows its pictures more than once, as TV and YouTube copies do. The copies go and real time stays: left in, the hands seem to stop and jump.
+ *  Null when there are none, when it is unclear, or when the file mixes speeds. */
+export function dropRepeats(s: Scan): { timing: Timing; timesS: number[]; fileTimesS: number[]; slowed: Slowed } | null {
+  const r = s.repeats; if (r.kind !== 'repeats' || r.newFps === null || r.leftOut > 0.03 * s.timesS.length) return null; const q = retime(s.timesS, r, r.newFps); if (!q || q.timesS.length < 2) return null;
+  const t0 = q.fileTimesS[0], timesS = q.timesS.map(t => t + t0); return { timing: analyseTiming(timesS), timesS, fileTimesS: q.fileTimesS, slowed: { newFps: r.newFps, unknown: r.newFps < SLOWEST, slowdown: 1, repeats: r.repeats, leftOut: r.leftOut, notes: [`only ${r.newFps.toFixed(0)} pictures a second are different: ${r.repeats} repeats removed`] } };
 }
 /** Ordinary rates (25, 30, 50, 60) are what slow motion is saved as, so the page must ask. Real slow motion is 115 or more. */
 export const looksSlowed = (t: Timing) => t.medianFps < 115;

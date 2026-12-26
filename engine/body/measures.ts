@@ -8,7 +8,7 @@ import { facing, JOINTS, LANDMARK_SD_M, partOf, UNSURE, type Joint, type PoseFra
 import { speedAt } from './smooth';
 type XY = { x: number; y: number };
 type When = 'address' | 'top' | 'impact' | 'through';
-export interface MeasureInput { pose: CleanPose; hands: Hands; found: Found; frames: PoseFrame[]; view: View; width: number; scale: { metresPerPixel: number; sdFrac: number; distanceM: number | null } | null; clock?: string; swayM?: number }
+export interface MeasureInput { pose: CleanPose; hands: Hands; found: Found; frames: PoseFrame[]; view: View; width: number; scale: { metresPerPixel: number; sdFrac: number; distanceM: number | null } | null; clock?: string; clockUnknown?: string; swayM?: number }
 export interface Measured { metrics: Record<string, Metric>; draws: Record<string, number[]> } // draws = the nudged answers, so a fault can state its chance
 const DRAWS = 300, D = 180 / Math.PI, clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), mid = (a: XY, b: XY): XY => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), bendAt = (a: XY, o: XY, c: XY) => { const p = { x: o.x - a.x, y: o.y - a.y }, q = { x: c.x - o.x, y: c.y - o.y }; return Math.abs(Math.atan2(p.x * q.y - p.y * q.x, p.x * q.x + p.y * q.y)) * D; };
 const LEVEL_SD_DEG = 1.3, SHARED = 0.6; // phone roll when nobody measured it; share of a landmark's error that stays the same through the swing
@@ -117,5 +117,6 @@ export function measureBody(i: MeasureInput): Measured {
   const T0 = E.takeaway, T1 = E.top, T2 = E.impact, z = worlds.map(() => [n(), n(), n()]), time = (key: string, unit: string, miss: string | null, f: (a: number, b: number, c: number) => number, span: number) => miss ? none(key, unit, 'measured', miss) : give(key, unit, 'measured', f(T0?.timeS ?? 0, T1!.timeS, T2!.timeS), z.map(q => f((T0?.timeS ?? 0) + (T0?.sdS ?? 0) * q[0], T1!.timeS + T1!.sdS * q[1], T2!.timeS + T2!.sdS * q[2])), span);
   const noTop = !T1 ? WHY.top : !T2 ? WHY.impact : null, noBack = noTop ?? (T0 ? null : WHY.address); time('backswingTime', 's', noBack, (a, b) => b - a, 0.3); time('downswingTime', 's', noTop, (_, b, c) => c - b, 0.08); time('tempoRatio', 'ratio', noBack, (a, b, c) => (b - a) / (c - b), 1.5);
   if (i.clock) for (const q of ['backswingTime', 'downswingTime', 'handSpeedPeak', 'handSpeedImpact']) metrics[q] = { ...metrics[q], label: 'calculated', assumptions: [...metrics[q].assumptions ?? [], i.clock] }; // a rate the file does not hold: the ratio is still measured, times and speeds are not
+  if (i.clockUnknown) for (const [q, unit] of [['backswingTime', 's'], ['downswingTime', 's'], ['handSpeedPeak', 'm/s'], ['handSpeedImpact', 'm/s']]) none(q, unit, 'measured', i.clockUnknown);
   return { metrics, draws };
 }

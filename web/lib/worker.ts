@@ -17,7 +17,7 @@ export interface Shot { analysis: ClipResult['analysis']; ball: ClipResult['ball
 let clip: Clip | null = null, file: Blob | null = null, scan: Scan | null = null, scene: Scene | null = null;
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
 type Say = (text: string, share: number) => void;
-const facts = (c: Clip): Facts => { const t = c.timing; return { width: c.width, height: c.height, codec: c.codec, canDecode: c.canDecode, times: c.timestampsS, fps: t.medianFps, captureFps: t.captureFps, rateFrom: t.rateFrom, refused: t.refused, maybeSlowed: t.rateFrom === 'file' && looksSlowed(t), complaints: checkClip({ timing: t, codec: c.codec, width: c.width, height: c.height }).filter(q => !(t.rateFrom !== 'file' && q.id === 'converted')) }; };
+const facts = (c: Clip): Facts => { const t = c.timing; return { width: c.width, height: c.height, codec: c.codec, canDecode: c.canDecode, times: c.timestampsS, fps: t.medianFps, captureFps: t.captureFps, rateFrom: t.rateFrom, refused: t.refused, maybeSlowed: t.rateFrom === 'file' && looksSlowed(t), complaints: checkClip({ timing: t, codec: c.codec, width: c.width, height: c.height, shown: c.slowed ? 1 + c.slowed.repeats / c.timestampsS.length : 1 }).filter(q => !(t.rateFrom !== 'file' && q.id === 'converted')) }; };
 async function readBody(c: Clip, mediapipe: string, hit: { impactS: number; uncertainS: number } | null, say: Say): Promise<PoseFrame[]> {
   const { FilesetResolver, PoseLandmarker } = await import('@mediapipe/tasks-vision'), files = await FilesetResolver.forVisionTasks(mediapipe, true);
   const make = (delegate: 'GPU' | 'CPU') => PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetPath: MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1 });
@@ -54,7 +54,9 @@ const jobs = {
   },
 };
 export type Jobs = typeof jobs;
-self.onmessage = async (e: MessageEvent<{ id: number; job: keyof Jobs; args: never }>) => {
+let line: Promise<void> = Promise.resolve(); // one job at a time: re-reading the video must finish before anything uses it
+self.onmessage = (e: MessageEvent<{ id: number; job: keyof Jobs; args: never }>) => { line = line.then(() => work(e)); };
+async function work(e: MessageEvent<{ id: number; job: keyof Jobs; args: never }>) {
   const { id, job, args } = e.data, say: Say = (text, share) => self.postMessage({ id, text, share });
   try { const ok = await jobs[job](args, say); self.postMessage({ id, ok }, ok instanceof ImageBitmap ? { transfer: [ok] } : undefined); } catch (x) { self.postMessage({ id, error: (x as Error)?.message ?? String(x) }); }
-};
+}

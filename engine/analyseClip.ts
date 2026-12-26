@@ -59,6 +59,7 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
   const follow = (known?: { ball: { x: number; y: number; d: number }; impactS: number }): ClubTrack => trackClub(held, cw, ch, { ...(known && { ball: { x: down(known.ball.x), y: down(known.ball.y), d: known.ball.d / kk }, impactS: known.impactS }), ...(taps.length && { marks: taps.map(p => ({ t: p.t, x: down(p.x), y: down(p.y) })) }) });
   let track = follow(); const seenBall = track.ball && track.impactFrame !== null ? { x: club3.x(track.ball.x), y: club3.x(track.ball.y), at: times.indexOf(held[track.impactFrame].t) } : null;
   let fit: LaunchFit | null = null, rest: ClipResult['rest'] = null, ball: ClipResult['ball'] = [], calibration: Parameters<typeof buildAnalysis>[0]['calibration'] = null;
+  const lostClock = clip.slowed?.unknown && timing.rateFrom === 'file' ? 'this is slow motion and nobody said how slow. Enter the rate it was filmed at' : null; if (lostClock) warnings.push('slowed_unknown');
   const view = o.view ?? 'face_on', behind = view === 'down_the_line';
   if (behind) reasons.ballSpeed = reasons.launchAngle = 'filmed from behind the golfer, the ball flies away from the phone and its speed cannot be seen. Film from the side';
   else if (!timing.ballSpeedPossible) reasons.ballSpeed = reasons.launchAngle = timing.refused ?? `filmed at ${Math.round(timing.captureFps)} fps, ball speed needs 120 or more`;
@@ -97,14 +98,16 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
   const path = buildClubPath(times, club, hand && guess ? { guess } : {}), sure = path.some(p => p.source === 'detected');
   if (!sure) reasons.clubSpeed = `${track.reason ?? 'the clubhead could not be followed'}. Marking it by hand can help`;
   if (behind) reasons.clubSpeed = 'filmed from behind the golfer, the club moves toward and away from the phone, so its speed cannot be seen. Film from the side';
+  else if (lostClock) reasons.clubSpeed = lostClock;
   let clubSpeed: { speedMps: number; sd: number; used: number; noisePx: number; warning?: string } | null = null;
-  if (sure && rest && calibration && hitS !== null) { // measured at the club's own distance from the phone, not the ball's
+  if (sure && !lostClock && rest && calibration && hitS !== null) { // measured at the club's own distance from the phone, not the ball's
     const good: Seen[] = path.filter(p => p.source === 'detected' && p.t < hitS - 0.0002).map(p => ({ t: p.t, u: p.x!, v: p.y! }));
     clubSpeed = measureShot3D({ camera: { width: W, height: H, ball: { u: rest.x, v: rest.y, diameterPx: rest.d, sdPx: calibration.ballDiameterSdPx }, ...(o.lens && { lens: o.lens }) }, ball: fit ? ball.slice(1).map(p => ({ t: p.t, u: p.x, v: p.y })) : [], club: good, clubName: o.club, spinRpm: o.spinRpm ?? CLUBS[o.club].spinRpm, toTarget: fit ? fit.direction : (o.handedness ?? 'right') === 'right' ? 1 : -1, readout, impactS: hitS }).club;
     if (clubSpeed) notes.push(`club fit: ${clubSpeed.used} frames, ${clubSpeed.noisePx.toFixed(1)} px scatter, ${hand ? 'followed from your marks' : 'found by itself'}`); else reasons.clubSpeed = 'the clubhead was seen in too few frames before the hit';
-  } else if (sure && !behind) reasons.clubSpeed = 'the ball sets the scale, and it was not found for certain';
-  const pose = typeof o.pose === 'function' ? await o.pose(hitS === null ? null : { impactS: hitS, uncertainS: fit?.impactSdS ?? 0.03 }) : o.pose;
-  const body = pose?.length ? analyseBody(pose, { view, handedness: o.handedness ?? 'right', width: W, height: H, times, impact: fit ? { timeS: fit.impactTimeS, sdS: fit.impactSdS } : undefined, club: path.map(p => ({ t: p.t, x: p.x, y: p.y })), readout: typeof readout === 'object' ? { ...readout, width: W, height: H } : undefined, scale: calibration ? { metresPerPixel: calibration.metresPerPixel, cameraDistanceM: calibration.cameraDistanceM } : undefined, golferHeightM: o.golferHeightM, clock: timing.rateFrom === 'file' ? undefined : `filmed at ${+timing.captureFps.toFixed(1)} fps, ${timing.rateFrom === 'stated' ? 'as you said' : 'worked out from the full-speed part of the video'}` }) : null;
+  } else if (sure && !behind && !lostClock) reasons.clubSpeed = 'the ball sets the scale, and it was not found for certain';
+  const busiest = hitS === null ? likelyHits(change, timing.captureFps)[0] : undefined; // no ball and no club: look closely wherever the picture changes most, with room to be wrong
+  const pose = typeof o.pose === 'function' ? await o.pose(hitS === null ? busiest === undefined ? null : { impactS: times[busiest], uncertainS: 0.5 } : { impactS: hitS, uncertainS: fit?.impactSdS ?? 0.03 }) : o.pose;
+  const body = pose?.length ? analyseBody(pose, { view, handedness: o.handedness ?? 'right', width: W, height: H, times, impact: fit ? { timeS: fit.impactTimeS, sdS: fit.impactSdS } : undefined, club: path.map(p => ({ t: p.t, x: p.x, y: p.y })), readout: typeof readout === 'object' ? { ...readout, width: W, height: H } : undefined, scale: calibration ? { metresPerPixel: calibration.metresPerPixel, cameraDistanceM: calibration.cameraDistanceM } : undefined, golferHeightM: o.golferHeightM, ...(lostClock && { clockUnknown: lostClock }), clock: timing.rateFrom === 'file' ? undefined : `filmed at ${+timing.captureFps.toFixed(1)} fps, ${timing.rateFrom === 'stated' ? 'as you said' : 'worked out from the full-speed part of the video'}` }) : null;
   if (body) { warnings.push(...body.warnings); notes.push(...body.notes); }
   if (fit?.warning || clubSpeed?.warning) warnings.push('readout_unknown');
   if (timing.variable) warnings.push('variable_frame_rate'); if (timing.dropped.length) warnings.push('dropped_frames');

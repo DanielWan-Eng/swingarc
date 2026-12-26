@@ -15,7 +15,7 @@ export interface BodyOptions {
   view: View; handedness: Hand; width: number; height: number; times?: number[]; // times = every picture of the clip, so the output lines up with the other tracks
   impact?: { timeS: number; sdS: number }; club?: ClubPoint[]; readout?: Readout & { width: number; height: number };
   scale?: { metresPerPixel: number; cameraDistanceM: number }; golferHeightM?: number; // scale at the ball, as analyseClip has it
-  clock?: string; // set when the true frame rate is not in the file, for example 'filmed at 240 fps, as you said'
+  /** slow motion by an unknown amount: ratios still hold, times and speeds do not */ clockUnknown?: string; clock?: string; // set when the true frame rate is not in the file, for example 'filmed at 240 fps, as you said'
 }
 export interface BodyResult { events: BodyEvent[]; missing: Partial<Record<EventName, string>>; metrics: Record<string, Metric>; faults: BodyFault[]; checks: FaultCheck[]; hands: Hands; pose: CleanPose; warnings: string[]; notes: string[] }
 /** Scale at the golfer, not at the ball: seen from the front the golfer stands about 0.72 m behind the ball and so looks smaller. */
@@ -33,7 +33,7 @@ export function analyseBody(given: PoseFrame[], options: BodyOptions): BodyResul
     if (torso >= 0.2 && torso < 0.3 && !o.golferHeightM) { warnings.push('body_looks_small'); notes.push(`hips to shoulders come out as ${(100 * torso).toFixed(0)} cm: right for a child, but for an adult the scale is wrong. Enter the golfer's height to check it`); }
     const h = o.scale && o.golferHeightM ? tall() : null, off = h ? h * scale.metresPerPixel / (0.87 * o.golferHeightM!) : 1; if (off < 0.75 || off > 1.33) { warnings.push('body_scale_wrong'); notes.push(`the ball makes the golfer ${(off * o.golferHeightM!).toFixed(2)} m tall, not ${o.golferHeightM!.toFixed(2)} m, so lengths are withheld`); scale = null; }
     else if (torso < 0.2 || torso > 0.72) { warnings.push('body_scale_wrong'); notes.push(`hips to shoulders come out as ${(100 * torso).toFixed(0)} cm, so the scale is wrong and lengths are withheld`); scale = null; } }
-  const { metrics, draws } = measureBody({ pose: still.pose, hands: still.hands, found, frames: still.frames, view: o.view, width: o.width, scale, clock: o.clock, swayM: held?.leftM }), { faults, checks } = findFaults({ metrics, draws }, found);
+  const { metrics, draws } = measureBody({ pose: still.pose, hands: still.hands, found, frames: still.frames, view: o.view, width: o.width, scale, clock: o.clock, clockUnknown: o.clockUnknown, swayM: held?.leftM }), { faults, checks } = findFaults({ metrics, draws }, found);
   // Sanity checks on what the user told us.
   if (found.still) { const at = (j: 'leadShoulder' | 'trailShoulder' | 'leadHip' | 'trailHip' | 'leadAnkle' | 'trailAnkle') => { const s = pose.seen[j].filter(p => p.t >= found.still!.from && p.t <= found.still!.to); return s.length ? s.reduce((a, p) => a + p.x, 0) / s.length : NaN; }, w = Math.abs(at('leadShoulder') - at('trailShoulder')) / pose.pxPerM, st = Math.abs(at('leadAnkle') - at('trailAnkle')) / pose.pxPerM; if (o.view === 'face_on' ? w < 0.19 && st < 0.25 : w > 0.19 && st > 0.25) warnings.push('wrong_view'); }
   if (found.peakMps && !warnings.includes('wrong_view')) { // a right-hander's hands cross the picture left to right through impact, face on; behind the golfer, the toes point at the ball
