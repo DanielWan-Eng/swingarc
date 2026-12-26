@@ -10,7 +10,7 @@ export function Home({ units, shots, onFile, onSample, onForget }: { units: Unit
   return (
     <div className="grid gap-8 lg:grid-cols-[1.05fr_.95fr] lg:items-start lg:gap-12">
       <section className="flex flex-col items-center pt-4 text-center short:pt-0 lg:items-start lg:pt-16 lg:text-left">
-        <img src="./logo.svg" alt="" className="size-28 rounded-[26px] shadow-lift short:hidden lg:size-32" />
+        <img src="./logo.svg?v=2" alt="" className="size-28 rounded-[26px] shadow-lift short:hidden lg:size-32" />
         <h1 className="mt-7 max-w-[14ch] text-[42px] leading-[1.04] font-extrabold tracking-[-0.03em] text-balance sm:text-6xl short:mt-0 short:max-w-none short:text-[34px]">Your swing, measured from one video</h1>
         <p className="mt-4 max-w-[40ch] text-lg leading-relaxed text-pretty text-muted-foreground short:mt-2 short:max-w-[70ch] short:text-base">Choose a slow-motion clip. You get it back with the club path and ball flight drawn on, plus club speed, ball speed, launch and carry.</p>
         <input ref={pick} type="file" accept="video/*,.mov,.mp4,.m4v" className="hidden" aria-label="Choose a video" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onFile(f); }} />

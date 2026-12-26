@@ -1,4 +1,4 @@
-// The logo's circle, used as the progress ring: the swing is drawn as the work gets done.
+// A ring that fills as the work gets done.
 export function Arc({ share, children }: { share: number; children?: React.ReactNode }) {
   const R = 88, C = 2 * Math.PI * R, p = Math.max(0.01, Math.min(1, share)), a = (p * 360 + 40) * Math.PI / 180, x = 100 + R * Math.sin(a), y = 100 - R * Math.cos(a);
   return (

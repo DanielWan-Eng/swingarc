@@ -30,7 +30,7 @@ export function App() {
   return (
     <div className="mx-auto min-h-svh max-w-6xl px-[max(1rem,env(safe-area-inset-left))] pb-[max(2rem,env(safe-area-inset-bottom))] sm:px-6">
       <header className="sticky top-0 z-20 -mx-4 flex h-16 items-center justify-between bg-background/85 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:-mx-6 sm:px-6">
-        <button className="flex h-11 items-center gap-2.5 rounded-full pr-3 text-xl font-extrabold tracking-tight" onClick={home} aria-label="SwingArc, start again"><img src="./logo.svg" alt="" className="size-9 rounded-[10px]" />SwingArc</button>
+        <button className="flex h-11 items-center gap-2.5 rounded-full pr-3 text-xl font-extrabold tracking-tight" onClick={home} aria-label="SwingArc, start again"><img src="./logo.svg?v=2" alt="" className="size-9 rounded-[10px]" />SwingArc</button>
         {where !== 'home' && <Button variant="secondary" className="size-11 rounded-full" aria-label="Close this video" onClick={home}><X className="size-5" /></Button>}
       </header>
       <main className="pt-3">
