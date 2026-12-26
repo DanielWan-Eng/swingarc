@@ -1,5 +1,7 @@
 # SwingArc
 
+Open it: https://danielwan-eng.github.io/swingarc/
+
 Film a golf swing on your phone. Get the same video back in slow motion, with the club path and the ball flight drawn on it, and the numbers read from the pictures.
 
 Everything runs in the browser. Your video is never uploaded.
