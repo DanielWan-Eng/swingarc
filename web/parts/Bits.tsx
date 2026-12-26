@@ -8,12 +8,12 @@ export const Kind = ({ label, className }: { label: Label; className?: string })
 export function Big({ id, m, units }: { id: string; m: Metric; units: Units }) {
   const w = write(id, m, units);
   return (
-    <div className="flex min-w-0 flex-col rounded-3xl bg-card p-4 shadow-soft sm:p-5">
+    <div className="@container flex min-w-0 flex-col rounded-3xl bg-card p-4 shadow-soft sm:p-5">
       <div className="text-[15px] font-semibold text-muted-foreground">{titleOf(id)}</div>
       {w ? <>
-        <div className="mt-1 flex items-baseline gap-1.5"><span className="num text-[52px] leading-none font-bold tracking-tight sm:text-6xl">{w.value}</span><span className="text-lg font-semibold text-muted-foreground">{w.unit}</span></div>
+        <div className="mt-1 flex items-baseline gap-1"><span className="num text-[clamp(30px,36cqi,60px)] leading-none font-bold tracking-tight">{w.value}</span><span className="text-[clamp(13px,12cqi,18px)] font-semibold text-muted-foreground">{w.unit}</span></div>
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1.5"><Kind label={m.label} />{w.range && <span className="num text-sm text-muted-foreground">{w.range}</span>}</div>
-      </> : <><div className="mt-1 text-[52px] leading-none font-bold text-muted-foreground/40 sm:text-6xl" aria-label="Not available">–</div><div className="mt-3 text-sm leading-snug text-muted-foreground">{sentence(m.reason ?? 'Not found in this video')}</div></>}
+      </> : <><div className="mt-1 text-[clamp(30px,36cqi,60px)] leading-none font-bold text-muted-foreground/40" aria-label="Not available">–</div><div className="mt-3 text-sm leading-snug text-muted-foreground">{sentence(m.reason ?? 'Not found in this video')}</div></>}
     </div>
   );
 }

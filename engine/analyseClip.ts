@@ -43,11 +43,12 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
   const taps = o.taps ?? [], guess = taps.length >= 4 ? betweenTaps(taps) : null, follower = guess ? new ClubFollower(w, h, times, taps.map(p => ({ t: p.t, x: p.x / k, y: p.y / k }))) : null;
   const hit = guess ? hitFromMarks(times, guess) ?? roughHit(times, guess, taps[0]) : null; 
   // The club finder needs the whole swing at about 1000 pixels across. Held as bytes, and only as much of the clip as a phone has room for.
-  const kk = Math.max(1, Math.round(Math.max(W, H) / 1000)), cw = Math.floor(W / kk), ch = Math.floor(H / kk), mid = new OffscreenCanvas(cw, ch).getContext('2d', { willReadFrequently: true })!, room = Math.floor(MOST_BYTES / (1.25 * cw * ch)); mid.imageSmoothingQuality = 'high';
-  let i = 0, before: Float32Array | null = null, held: { t: number; gray: Uint8Array }[] = []; const change: number[] = [], whole = times.length <= room, hold = (s: { draw: (c: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void }, t: number) => { s.draw(mid, 0, 0, cw, ch); held.push({ t, gray: bytes(mid, cw, ch) }); };
+  const kk = Math.max(1, Math.round(Math.max(W, H) / 1000)), cw = Math.floor(W / kk), ch = Math.floor(H / kk), mid = new OffscreenCanvas(cw, ch).getContext('2d', { willReadFrequently: true })!, room = Math.floor(MOST_BYTES / (1.25 * cw * ch)); mid.imageSmoothingQuality = kk > 2 ? 'high' : 'low'; // halving with the quick setting already averages each 2 x 2, and is much faster
+  let i = 0, before: Float32Array | Uint8Array | null = null, held: { t: number; gray: Uint8Array }[] = []; const change: number[] = [], whole = times.length <= room, hold = (s: { draw: (c: OffscreenCanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void }, t: number) => { s.draw(mid, 0, 0, cw, ch); held.push({ t, gray: bytes(mid, cw, ch) }); };
   for await (const s of clip.frames()) {
-    s.draw(small, 0, 0, w, h); if (whole && i < times.length) hold(s, times[i]); s.close(); const g = grey(small, w, h); let d = 0; if (before) for (let n = 0; n < g.length; n += 3) d += +(Math.abs(g[n] - before[n]) > 25); // big changes only, so flickering lamps do not count
-    change.push(d); before = g; follower?.push(i, g);
+    const kept = whole && i < times.length; if (kept) hold(s, times[i]); const one = kept && !follower; if (!one) s.draw(small, 0, 0, w, h); s.close(); // one shrunken copy does for both, unless there are marks to follow
+    const g = one ? held[held.length - 1].gray : grey(small, w, h); let d = 0; if (before) for (let n = 0; n < g.length; n += 3) d += +(Math.abs(g[n] - before[n]) > 25); // big changes only, so flickering lamps do not count
+    change.push(d); before = g; if (follower) follower.push(i, g as Float32Array);
     if (++i % 40 === 0) say(`Finding ball and club: ${i} of ${times.length}`, 0.6 * i / times.length);
   }
   if (!whole) { // a long clip: only the seconds around the hit
