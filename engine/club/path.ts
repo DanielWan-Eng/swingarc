@@ -52,3 +52,23 @@ export function snapToClubhead(motion: Float32Array, W: number, H: number, guess
   const edge = hot[Math.floor(hot.length * 0.97)][3], head = hot.filter(p => p[3] > edge - 2 * o.headRadius), w = head.reduce((s, p) => s + p[2], 0);
   return { x: head.reduce((s, p) => s + p[0] * p[2], 0) / w, y: head.reduce((s, p) => s + p[1] * p[2], 0) / w };
 }
+/** Takes out the ball where the finder jumped to it after the hit: a run of points that is straight for longer than any clubhead's path is, seen from the side. Not for a view from behind, where the swing itself can look straight. */
+export function withoutBall(times: number[], found: (XY | null)[]): (XY | null)[] {
+  const p = found.flatMap((q, i) => q ? [{ i, t: times[i], x: q.x, y: q.y }] : []); if (p.length < 12) return found;
+  const span = (k: 'x' | 'y') => Math.max(...p.map(q => q[k])) - Math.min(...p.map(q => q[k]));
+  const straight = (a: number, b: number) => { const L = Math.hypot(p[b].x - p[a].x, p[b].y - p[a].y) || 1; let off = 0; for (let j = a + 1; j < b; j++) off = Math.max(off, Math.abs((p[j].x - p[a].x) * (p[b].y - p[a].y) - (p[j].y - p[a].y) * (p[b].x - p[a].x)) / L); return { L, off }; };
+  const step = (times[times.length - 1] - times[0]) / (times.length - 1), out = [...found];
+  const R = Math.max(span('x'), span('y')) / 2; // about the radius of the swing in the picture
+  for (let a = 8; a + 4 < p.length; a++) {
+    let b = a; while (b + 1 < p.length && p[b + 1].t - p[b].t < 3.5 * step) { const s = straight(a, b + 1); if (s.off > Math.max(3, 0.03 * s.L)) break; b++; }
+    if (b - a < 4 || straight(a, b).L < 0.8 * R) continue;
+    for (let j = a; j <= b; j++) out[p[j].i] = null; a = b;
+  }
+  return out;
+}
+/** Takes out the stretches where the finder followed the hands: the clubhead is an arm's length away from them, and only passes in front of them for a moment. body = hips to shoulders, pixels. */
+export function withoutHands(path: PathPoint[], hands: { t: number; x: number; y: number; body: number }[]): PathPoint[] {
+  if (!hands.length) return path; let j = 0; const out = [...path], close = path.map(p => { if (p.x === null) return null; while (j + 1 < hands.length && Math.abs(hands[j + 1].t - p.t) <= Math.abs(hands[j].t - p.t)) j++; const h = hands[j]; return Math.abs(h.t - p.t) > 0.05 ? false : Math.hypot(p.x - h.x, p.y! - h.y) < 0.5 * h.body; });
+  for (let a = 0; a < path.length; a++) { if (!close[a]) continue; let b = a, n = 0; for (let k = a; k < path.length && k - b < 6; k++) if (close[k]) { b = k; n++; } if (n >= 8 && path[b].t - path[a].t > 0.08) for (let k = a; k <= b; k++) out[k] = { t: path[k].t, x: null, y: null, source: null }; a = b; }
+  return out;
+}

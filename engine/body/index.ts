@@ -9,7 +9,7 @@ import { facing, JOINTS, type Hand, type PoseFrame, type View } from './landmark
 import { measureBody } from './measures';
 import { findSway, takeOut } from './sway';
 export { fromMediaPipe, type PoseFrame } from './landmarks';
-export { handsPeak, planPose } from './plan';
+export { handsPeak, planPose, wristsSeen } from './plan';
 export type { BodyEvent, BodyFault, FaultCheck, Hands, Hand, View };
 export interface BodyOptions {
   view: View; handedness: Hand; width: number; height: number; times?: number[]; // times = every picture of the clip, so the output lines up with the other tracks

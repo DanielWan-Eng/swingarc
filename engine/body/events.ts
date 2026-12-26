@@ -60,7 +60,7 @@ export function findEvents(k: CleanPose, h: Hands, o: { view: View; impact?: { t
       put('impact', t, sd, 'hands'); }
   }
   // Without a ball, the hit is only believed when the hands are seen a little past it and past their fastest moment: in a clip cut off on the way down, some late picture always looks like the hit.
-  if (!o.impact && end < Math.max(events.impact!.timeS + 0.04, peak.t + 0.1)) { delete events.impact; return none('the clip ends before the hit, or the hands were lost there'); }
+  if (!o.impact && end < Math.max(events.impact!.timeS + 0.04, peak.t + 0.1)) { for (const n of all) delete events[n]; out.still = null; return none('the clip ends before the hit, or the hands were lost there'); }
   const hit = events.impact!.timeS;
   const high = top === null ? null : h.at(top), down = h.at(hit), fell = high && down ? (down.y - high.y) / S : null; // metres; a backswing on its own goes up, not down
   if (top !== null && (hit - top < 0.12 || (fell !== null && fell < 0.05))) { // no golfer gets down that fast, or without lowering the hands, so one of the two is wrong

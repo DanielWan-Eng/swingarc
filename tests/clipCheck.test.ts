@@ -30,3 +30,7 @@ test('a 30 fps file may be slow motion that was slowed already, so it asks inste
   const t = analyseTiming(Array.from({ length: 300 }, (_, i) => i / 30)), c = checkClip({ timing: t, codec: 'hevc', width: 1920, height: 1080 }).find(q => q.id === 'flattened')!;
   expect(c.level).toBe('warn'); expect(c.title).not.toMatch(/gone/); expect(c.title).toMatch(/30 frames per second/); expect(c.fix).toMatch(/filmed/i);
 });
+test('a long or very big video: says to trim it before starting, a normal one does not', () => {
+  const ids = (n: number, fps: number, width: number, height: number) => checkClip({ timing: analyseTiming(Array.from({ length: n }, (_, i) => i / fps)), codec: 'hevc', width, height, pictures: n }).filter(q => q.id === 'long_video');
+  expect(ids(3625, 30, 3840, 2160)).toHaveLength(1); expect(ids(7200, 240, 1920, 1080)[0].fix).toMatch(/Trim/); expect(ids(2400, 240, 1920, 1080)).toEqual([]); expect(ids(600, 60, 3840, 2160)).toEqual([]);
+});

@@ -3,7 +3,7 @@ import { looksSlowed } from './decode/slowed';
 import { focalFrom, lensView, type Lens } from './calibrate/camera';
 import { betweenTaps, ClubFollower, type Tap } from './club/follow';
 import { trackClub, type ClubTrack } from './club/auto';
-import { buildClubPath, type PathPoint } from './club/path';
+import { buildClubPath, withoutBall, withoutHands, type PathPoint } from './club/path';
 import type { Clip } from './decode/clip';
 import { buildAnalysis } from './analysis';
 import { BALL_DIAMETER_M } from './flight/fly';
@@ -12,7 +12,7 @@ import { launchFromRest, settle, type Cut } from './launch/fromRest';
 import { measureLaunch, type LaunchResult } from './launch/measureLaunch';
 import { hitFromMarks, likelyHits } from './launch/whereHit';
 import type { LaunchFit } from './metrics/ballLaunch';
-import { analyseBody, bodyCsv, handsPeak, type BodyResult, type PoseFrame } from './body';
+import { analyseBody, bodyCsv, handsPeak, wristsSeen, type BodyResult, type PoseFrame } from './body';
 import { measureShot3D, type Seen } from './calibrate/speed3d';
 import { readoutFor } from './metrics/readout';
 import type { Weather } from './spin/air';
@@ -96,7 +96,8 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
   if (fit && rest && (off || track.reason || !track.frames.some(f => f.x !== null))) { say('Following the clubhead', 0.92); track = follow({ ball: rest, impactS: fit.impactTimeS }); } // now it is known where to look
   held = []; const hitS = fit?.impactTimeS ?? (seenBall ? (times[seenBall.at] + (times[seenBall.at + 1] ?? times[seenBall.at])) / 2 : hit), auto = new Map(track.frames.map(f => [f.t, f.x === null ? null : { x: club3.x(f.x), y: club3.x(f.y!) }]));
   let club = times.map(t => auto.get(t) ?? null), hand = false; if (guess && hitS !== null && club.filter((p, q) => p && times[q] < hitS && times[q] > hitS - 0.06).length < 5) { club = follower!.finish().map(p => p && { x: p.x * k, y: p.y * k }); hand = true; }
-  const path = buildClubPath(times, club, hand && guess ? { guess } : {}), sure = path.some(p => p.source === 'detected');
+  if (!hand && !behind) club = withoutBall(times, club);
+  let path = buildClubPath(times, club, hand && guess ? { guess } : {}), sure = path.some(p => p.source === 'detected');
   if (!sure) reasons.clubSpeed = `${track.reason ?? 'the clubhead could not be followed'}. Marking it by hand can help`;
   if (behind) reasons.clubSpeed = 'filmed from behind the golfer, the club moves toward and away from the phone, so its speed cannot be seen. Film from the side';
   else if (lostClock) reasons.clubSpeed = lostClock;
@@ -110,8 +111,9 @@ export async function analyseClip(clip: Clip, o: { club: Club; taps?: Tap[]; han
   const known = hitS !== null && (fit || hit !== null || !track.reason) ? { impactS: hitS, uncertainS: fit?.impactSdS ?? 0.03 } : null, look = typeof o.pose === 'function' ? o.pose : null;
   let around = known; if (look && !known) { const swing = times[times.length - 1] - times[0] > 2 ? handsPeak(await look(null)) : null, busiest = likelyHits(change, timing.captureFps)[0], at = swing ?? hitS ?? (busiest === undefined ? null : times[busiest]); around = at === null ? null : { impactS: at, uncertainS: 0.5 }; }
   const pose = look ? await look(around) : o.pose as PoseFrame[] | undefined;
+  if (!hand && !behind && pose?.length) path = withoutHands(path, wristsSeen(pose));
   const body = pose?.length ? analyseBody(pose, { view, handedness: o.handedness ?? 'right', width: W, height: H, times, impact: fit ? { timeS: fit.impactTimeS, sdS: fit.impactSdS } : undefined, club: path.map(p => ({ t: p.t, x: p.x, y: p.y })), readout: typeof readout === 'object' ? { ...readout, width: W, height: H } : undefined, scale: calibration ? { metresPerPixel: calibration.metresPerPixel, cameraDistanceM: calibration.cameraDistanceM } : undefined, golferHeightM: o.golferHeightM, ...(lostClock && { clockUnknown: lostClock }), clock: timing.rateFrom === 'file' ? undefined : `filmed at ${+timing.captureFps.toFixed(1)} fps, ${timing.rateFrom === 'stated' ? 'as you said' : 'worked out from the full-speed part of the video'}` }) : null;
-  if (body && !lostClock && timing.rateFrom === 'file' && looksSlowed(timing) && /slow motion/.test(body.metrics.downswingTime?.reason ?? '')) warnings.push('maybe_slowed');
+  if (body && !lostClock && timing.rateFrom === 'file' && looksSlowed(timing) && (/slow motion/.test(body.metrics.downswingTime?.reason ?? '') || !body.events.some(e => e.name === 'impact'))) warnings.push('maybe_slowed');
   if (body) { warnings.push(...body.warnings); notes.push(...body.notes); }
   if (fit?.warning || clubSpeed?.warning) warnings.push('readout_unknown');
   if (timing.variable) warnings.push('variable_frame_rate'); if (timing.dropped.length) warnings.push('dropped_frames');

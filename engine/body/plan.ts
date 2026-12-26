@@ -14,3 +14,5 @@ export function handsPeak(given: PoseFrame[]): number | null {
   for (let i = 1; i < at.length; i++) { const a = at[i - 1], b = at[i]; if (!a || !b || b.t - a.t > 0.2) continue; const v = 2 * Math.hypot(b.x - a.x, b.y - a.y) / (a.body + b.body) / (b.t - a.t); if (v > best) { best = v; when = (a.t + b.t) / 2; } }
   return when;
 }
+/** The middle of the wrists in every picture with a golfer in it, and the length from hips to shoulders. */
+export const wristsSeen = (frames: PoseFrame[]) => usable(frames).flatMap(f => { const p = f.image; if (!p) return []; const m = (k: Part, c: 'x' | 'y') => (p[PAIRS[k][0]][c] + p[PAIRS[k][1]][c]) / 2; return [{ t: f.t, x: m('wrist', 'x'), y: m('wrist', 'y'), body: Math.hypot(m('shoulder', 'x') - m('hip', 'x'), m('shoulder', 'y') - m('hip', 'y')) }]; });
