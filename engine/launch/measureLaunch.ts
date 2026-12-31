@@ -1,7 +1,7 @@
 // From grey pictures around the hit to ball speed and launch: find the ball, measure each streak exactly, solve the flight.
 import { ROLL_SD } from '../calibrate/camera';
 import { fitStreak, type Spot } from '../ball/streak';
-import { solveShortFlight, type Look, type ShortFlight } from '../ball/shortFlight';
+import { ROUGH_ERROR, solveShortFlight, type Look, type ShortFlight } from '../ball/shortFlight';
 import { averageGray, measureRestingBall } from '../calibrate/circle';
 import type { Readout } from '../metrics/readout';
 import { findLaunch, type Launch } from './findLaunch';
@@ -58,7 +58,7 @@ export function measureLaunch(given: LaunchInput): LaunchResult {
   if (looks.length + blurred.length < 2) return no('the ball is too faint in flight to measure', L, rest, looks);
   // A phone lens bends the picture a little. How much is unknown, so it is worked out along with the shot, and the range covers what is left.
   const mx = i.width / 2, my = i.height / 2, straight = (p: Spot, k: number): Spot => { const x = (p.u - mx) / i.focalPx, y = (p.v - my) / i.focalPx, R = Math.hypot(x, y); let q = R; for (let n = 0; n < 6; n++) q -= (q * (1 + k * q * q) - R) / (1 + 3 * k * q * q); const g = R ? q / R : 1; return { u: mx + (p.u - mx) * g, v: my + (p.v - my) * g }; };
-  const solve = (use: typeof looks, k: number, steps?: number) => { const o = straight({ u: rest.x, v: rest.y }, k), r = Math.hypot(rest.x - mx, rest.y - my) / i.focalPx; return solveShortFlight({ points: blurred.map(p => ({ ...p, ...straight(p, k) })), looks: use.map(l => ({ ...l, tail: straight(l.tail, k), head: straight(l.head, k) })), rest: { ...o, diameterPx: d / (1 + 2 * k * r * r), diameterSdPx: rest.sd }, frameS, focalPx: i.focalPx, cx: mx, cy: my, width: i.width, height: i.height, spinRpm: i.spinRpm, readout: i.readout, startPriorSdDeg: i.startPriorSdDeg ?? 11, hitAfter: { t: T[Math.max(0, L.lastAtRest - 1)], e: -0.5 }, maxErrorFrac: 0.4, steps }); };
+  const solve = (use: typeof looks, k: number, steps?: number) => { const o = straight({ u: rest.x, v: rest.y }, k), r = Math.hypot(rest.x - mx, rest.y - my) / i.focalPx; return solveShortFlight({ points: blurred.map(p => ({ ...p, ...straight(p, k) })), looks: use.map(l => ({ ...l, tail: straight(l.tail, k), head: straight(l.head, k) })), rest: { ...o, diameterPx: d / (1 + 2 * k * r * r), diameterSdPx: rest.sd }, frameS, focalPx: i.focalPx, cx: mx, cy: my, width: i.width, height: i.height, spinRpm: i.spinRpm, readout: i.readout, startPriorSdDeg: i.startPriorSdDeg ?? 11, hitAfter: { t: T[Math.max(0, L.lastAtRest - 1)], e: -0.5 }, maxErrorFrac: ROUGH_ERROR, steps }); };
   const bend = (use: typeof looks) => { // lowest point of: how badly the looks disagree, plus how unusual the lens would be
     const at = [-0.03, -0.015, 0, 0.015, 0.03].map(k => ({ k, c: (solve(use, k, 0).cost ?? 1e9) + (k / LENS_SD) ** 2 })), m = at.reduce((a, b) => b.c < a.c ? b : a), n = at.filter(q => q !== m), l = n.filter(q => q.k < m.k).pop(), h = n.find(q => q.k > m.k);
     if (!l || !h) return { k: m.k, c: m.c, sd: LENS_SD / 2 }; const curve = (l.c + h.c - 2 * m.c) / (m.k - l.k) ** 2, k = curve > 0 ? m.k - (h.c - l.c) / (h.k - l.k) / curve : m.k; return { k: Math.max(l.k, Math.min(h.k, k)), c: m.c, sd: Math.min(LENS_SD, curve > 0 ? Math.sqrt(2 / curve) : LENS_SD) };

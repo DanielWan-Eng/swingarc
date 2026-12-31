@@ -1,7 +1,8 @@
 // Finds the first pictures of the ball after the hit without needing a long track: the ball can only be on a straight line
 // from where it sat, as wide as it was, and dimmer the longer the streak. Then measures and solves them together.
 import { clubFront, contactMoment } from './contact';
-import { solveShortFlight, type Look, type Moment, type ShortFlight, type ShortFlightInput } from './shortFlight';
+import { BALL_DIAMETER_M } from '../flight/fly';
+import { FASTEST, MAX_ERROR, ROUGH_ERROR, solveShortFlight, type Look, type Moment, type ShortFlight, type ShortFlightInput } from './shortFlight';
 import { steady } from './steady';
 import { fitStreak, TONE, type Streak } from './streak';
 export interface FlightFrames {
@@ -94,21 +95,26 @@ function find(i: FlightFrames): FoundFlight {
   const club = new Set<Streak>();
   for (const { s } of tries) {
     if (s.some(x => club.has(x.s))) continue;
-    if (2 * s.length < strong) break; // most clear streaks disagree with these few: better no speed than a wrong one
+    if (2 * s.length < strong || (s.length === 2 && strong > 3)) break; // most clear streaks disagree with these few: better no speed than a wrong one. Two of four can agree by luck
     const dir = s[0].s.mid.u > i.rest.u ? 1 : -1; if (s.some(x => (x.s.mid.u > i.rest.u ? 1 : -1) !== dir)) continue; if (!cache.has(dir)) cache.set(dir, base(dir));
     const L: FoundLook[] = s.map(({ frame, s }) => ({ frame, streak: s, t: time[frame], tail: s.tail, head: s.head, cov: s.cov, endBiasPx: s.endBiasPx, diameterPx: s.diameterPx, diameterSdPx: s.diameterSdPx })); let input: ShortFlightInput = { ...cache.get(dir)!, looks: L };
+    // Real video is shaken and squeezed, which moves a streak by more than its picture shows. How badly the pictures miss one flight says by how much, so the errors grow to match and the range with them. Past a tenth of the ball it is no longer the same flight.
+    const honest = (x: ShortFlightInput): ShortFlightInput => { if (L.length < 3) return x; const miss = solveShortFlight({ ...x, steps: 0 }).cost ?? Infinity, grow = miss / (4 * L.length - 5), typical = med(L.flatMap(l => l.cov.map((r, k) => Math.sqrt(r[k])))); if (!(grow > 1.5) || Math.sqrt(grow) * typical > 0.1 * D) return x; return { ...x, looks: x.looks.map(l => ({ ...l, cov: l.cov.map(r => r.map(c => c * grow)) })) }; };
     const agree = (x: ShortFlightInput) => (solveShortFlight({ ...x, steps: 0 }).cost ?? Infinity) < (L.length > 2 ? 6 + 10 * L.length : 4 + 5 * L.length); // two pictures can be made to agree by luck, so they must agree well
     if (DEBUG) console.log('try', L.map(l => `${l.frame}:${l.streak.lengthPx.toFixed(0)}`).join(' '), solveShortFlight({ ...input, steps: 0 }).cost?.toFixed(1), 'contact', input.contact && [input.contact.delayS * 1e3, input.contact.sdS * 1e3], 'before', input.hitBefore?.e, 'after', input.hitAfter?.e);
-    if (!agree(input)) { if (!input.contact) continue; const { contact: _, ...rest } = input; void _; input = rest; if (!agree(input)) continue; } // a misread club must not cost us the ball
+    if (!agree(input)) { const { contact: _, ...rest } = input; void _; const bare = input.contact && agree(rest) ? rest : honest(rest); if (!agree(bare)) continue; input = bare; } // a misread club must not cost us the ball
     // The club can cover the empty spot just after the hit and pass for the ball still sitting there. Then the moment of the hit is wrong, and the pictures fit far better without it.
     if (L.length > 2) { const { hitAfter: _a, hitBefore: _b, ...free } = input, cost = (x: ShortFlightInput) => solveShortFlight({ ...x, steps: 0 }).cost ?? Infinity; void _a; void _b; if (cost(input) - cost(free) > 10) input = free; }
-    const result = solveShortFlight(input);
+    input = honest(input);
+    const result = solveShortFlight({ ...input, maxErrorFrac: L.length > 2 ? ROUGH_ERROR : MAX_ERROR }); // two pictures can hide a mix-up of fast ball and slow shutter, so they must do better
     // The ball is the fastest thing to leave that spot. If something else, seen twice on one line, left at the same moment and moves clearly further per picture, then this was the club.
     // Closer than two ball widths to the spot it may be the club or a flying tee, so that does not count. The other thing's own two places say when it left. The moment worked out for this flight must not be used: if this is the club, that moment is wrong.
     if (result.ok || result.atLeastMps) {
       const out = (l: FoundLook) => Math.hypot(l.streak.mid.u - i.rest.u, l.streak.mid.v - i.rest.v), a = L[0], b = L[L.length - 1], pace = L.length > 1 ? (out(b) - out(a)) / (b.frame - a.frame) : out(a) / Math.max(0.2, a.frame - last - (result.ok ? (result.fit.impactTimeS - F[last].t) / T : 0.5));
-      const other = seen.flatMap(f => f.runs.filter(r => r.dir === dir && r.score > 100 && r.lo + r.hi > 4 * D && !L.some(l => l.frame === f.frame && Math.abs(out(l) - (r.lo + r.hi) / 2) < 1.2 * D)).map(r => ({ k: f.frame, a: r.a, m: (r.lo + r.hi) / 2, long: r.hi - r.lo })));
-      if (other.some(p => other.some(q => { const v = (q.m - p.m) / (q.k - p.k), left = p.k - p.m / v - last; return q.k > p.k && v > 1.3 * pace && Math.abs(q.a - p.a) < 0.06 && left > -0.3 && left < 1.2 && Math.max(p.long, q.long) < 1.1 * v + 2 * D; }))) { for (const x of s) club.add(x.s); continue; }
+      const lit = seen.flatMap(f => f.runs.filter(r => r.dir === dir && r.score > 100 && r.lo + r.hi > 4 * D && !L.some(l => l.frame === f.frame && Math.abs(out(l) - (r.lo + r.hi) / 2) < 1.2 * D)).map(r => ({ k: f.frame, a: r.a, m: (r.lo + r.hi) / 2, long: r.hi - r.lo, lo: r.lo, hi: r.hi })));
+      // A patch of sunlit grass can brighten as a shadow moves. It is seen in the same place in two pictures, and nothing that flies is. Nor does anything here go faster than a golf ball can.
+      const other = lit.filter(p => !lit.some(q => q.k !== p.k && Math.abs(q.a - p.a) < 0.06 && Math.min(p.hi, q.hi) - Math.max(p.lo, q.lo) > 0.5 * Math.min(p.long, q.long))), top = FASTEST * T * D / BALL_DIAMETER_M;
+      if (other.some(p => other.some(q => { const v = (q.m - p.m) / (q.k - p.k), left = p.k - p.m / v - last; return q.k > p.k && v > 1.3 * pace && v < top && Math.abs(q.a - p.a) < 0.06 && left > -0.3 && left < 1.2 && Math.max(p.long, q.long) < 1.1 * v + 2 * D; }))) { for (const x of s) club.add(x.s); continue; }
     }
     return { result, looks: L, lastRest: last, timing: { contact: input.contact, hitAfter, hitBefore, frameS: T }, points: L.filter(l => l.streak.tailSeen && l.streak.headSeen).map(l => { const c = l.cov, m = (a: number, b: number) => (c[a][b] + c[a + 2][b] + c[a][b + 2] + c[a + 2][b + 2]) / 4; return { t: l.t, u: l.streak.mid.u, v: l.streak.mid.v, diameterPx: l.streak.diameterPx, cov: [m(0, 0), m(0, 1), m(1, 1)] }; }) };
   }

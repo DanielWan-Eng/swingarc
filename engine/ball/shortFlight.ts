@@ -27,7 +27,9 @@ export type ShortFlight = { ok: true; fit: ShortFit; cost: number } | { ok: fals
 const RAD = Math.PI / 180; // unknowns: speed, launch, start direction, impact time, exposure (both in frames), distance factor, end bias, camera pitch
 const LENS = 0.003; // a phone lens bends straight lines a little: a place this far from the resting ball may be off by this share of the distance
 const aside = (x: number) => 1.25 * x * x / Math.sqrt(x * x + 4); // a phone placed by eye is nearly as likely to be 15 degrees off as square: a flat top, the usual tails, and the stated sd (plus 6% for the golfer's own aim)
+export const FASTEST = 110; // m/s. No golf ball leaves faster
 export const MAX_ERROR = 0.15; // largest 95% half-range, as a share of the speed, that is still worth calling a measurement
+export const ROUGH_ERROR = 0.4; // when three or more pictures pin the movement down, only the scale is left in doubt. Up to this much is still shown, labelled as an estimate
 const BEHIND = 'filmed from behind the golfer, the ball flies away from the phone and its speed cannot be seen. Film from the side';
 function random(seed: number) { let a = seed >>> 0; const u = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; return { u, n: () => Math.sqrt(-2 * Math.log(1 - u())) * Math.cos(2 * Math.PI * u()) }; }
 function chol(A: number[][]) { const n = A.length, L = A.map(() => new Array(n).fill(0)); for (let i = 0; i < n; i++) for (let j = 0; j <= i; j++) { let s = A[i][j]; for (let k = 0; k < j; k++) s -= L[i][k] * L[j][k]; if (i === j) { if (!(s > 0)) return null; L[i][i] = Math.sqrt(s); } else L[i][j] = s / L[j][j]; } return L; }
@@ -56,7 +58,7 @@ export function solveShortFlight(i: ShortFlightInput): ShortFlight {
   const white: { L: number[][]; l: Look }[] = [];
   for (const l of i.looks) { const w = [eu, ev, eu, ev], L = chol(l.cov.map((r, a) => r.map((x, b) => x + jit * w[a] * w[b] + (a % 2 === b % 2 ? bend((l.tail.u + l.head.u) / 2, (l.tail.v + l.head.v) / 2) : 0)))); if (!L) return { ok: false, reason: 'the ball could not be measured in the picture' }; white.push({ L, l }); }
   const residuals = (q: number[], hard: boolean): number[] | null => {
-    const r: number[] = [], lines: number[] = [q[4] - 0.002, 1 - q[4], q[0] - 3, 110 - q[0]]; // exposure fits in a frame; no golf ball is faster than 110 m/s
+    const r: number[] = [], lines: number[] = [q[4] - 0.002, 1 - q[4], q[0] - 3, FASTEST - q[0]]; // exposure fits in a frame
     if (loose) lines.push(1 - Math.abs(q[8]));
     if (i.hitAfter) lines.push(q[3] - at(q, i.hitAfter)); if (i.hitBefore) lines.push(at(q, i.hitBefore) + PUSH_S / 2 / T - q[3]);
     for (const x of lines) if (x < 0) { if (hard) return null; r.push(x / 0.003); }
@@ -117,7 +119,7 @@ export function solveShortFlight(i: ShortFlightInput): ShortFlight {
   const col = (j: number) => Float64Array.from(kept, q => q[j]).sort(), Q = (a: Float64Array, p: number) => a[Math.min(a.length - 1, Math.floor(p * a.length))], sdOf = (a: Float64Array) => { const m = a.reduce((s, x) => s + x, 0) / a.length; return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / a.length); };
   const V = col(0), LA = col(1), ST = col(2), TI = col(3), EX = col(4), speed = Q(V, 0.5), wide = Math.max(Q(V, 0.975) - speed, speed - Q(V, 0.025));
   if (Q(V, 0.975) > 108) return { ok: false, reason: 'the pictures of the ball do not add up to one flight', cost: top.c }; // pressed against the fastest speed allowed: no real shot is there, so something else was seen
-  if (!(Q(V, 0.975) - Q(V, 0.025) <= 2 * limit * speed)) return { ok: false, cost: top.c, atLeastMps: Math.min(Q(V, 0.002), i.hitAfter ? dist * (1 - 3 * sdK) / (far.t - i.hitAfter.t + T) : Infinity), reason: all.length === 1 ? 'the ball is in only one picture, and one picture cannot tell a fast ball from a slow shutter' : 'too little of the ball is visible to tell a fast ball from a slow shutter' };
+  if (!(Q(V, 0.975) - Q(V, 0.025) <= 2 * limit * speed)) return { ok: false, cost: top.c, atLeastMps: Math.min(Q(V, 0.002), i.hitAfter ? dist * (1 - 3 * sdK) / (far.t - i.hitAfter.t + T) : Infinity), reason: 1.96 * sdK > 0.8 * limit ? 'the resting ball is not clear enough to set the scale' : all.length === 1 ? 'the ball is in only one picture, and one picture cannot tell a fast ball from a slow shutter' : 'too little of the ball is visible to tell a fast ball from a slow shutter' };
   const mid3 = [[0, speed, sdOf(V)], [1, Q(LA, 0.5), sdOf(LA)], [3, Q(TI, 0.5), sdOf(TI)]]; let best = kept[0], off = Infinity; // one answer near the middle of them all, to draw with
   for (const q of kept) { const d = mid3.reduce((s, [j, m, w]) => s + Math.abs(q[j] - m) / w, 0); if (d < off) { off = d; best = q; } }
   const extra = blind ? speed * speedErrorUnknownReadout(speed / mpp * T, i.width) : 0, sd = Math.hypot(wide / 1.96, extra), la = Q(LA, 0.5) / RAD, laWide = Math.max(Q(LA, 0.975) / RAD - la, la - Q(LA, 0.025) / RAD);
